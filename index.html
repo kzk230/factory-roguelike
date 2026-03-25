@@ -1079,6 +1079,11 @@ function traceFrom(grid, row, col, dir, visited, startMachine, belts) {
  * 採掘機・炉・組立機いずれも起点になれる汎用設計。
  * ただし採掘機のみ outputRate を起点産出量として使う。
  * 炉・組立機は aggregateInputs で算出した入力量を使う（後処理）。
+ *
+ * 採掘機は1方向のみ出力する制限あり。
+ * N→E→S→W の順で探索し、最初に有効なルートが見つかった方向のみ採用する。
+ * ベルトが1本も繋がっていない場合は従来通りインベントリに直接加算（ルートなし）。
+ *
  * @param {Array[][]} grid
  * @param {string|null} filterType - 起点機械タイプを絞り込む場合に指定
  * @returns {Object[]} Route[]
@@ -1093,6 +1098,33 @@ function traceRoutes(grid, filterType = null) {
       if (filterType && cell.machine.type !== filterType) continue;
 
       const machine = cell.machine;
+
+      // 採掘機は1方向のみ: N→E→S→W の順で最初に有効なルートが見つかった方向のみ採用
+      if (machine.type === 'miner') {
+        let foundMinerRoute = false;
+        for (const startDir of ['N', 'E', 'S', 'W']) {
+          if (foundMinerRoute) break;
+          const found = traceFrom(
+            grid, row, col, startDir,
+            [{ row, col }],
+            machine,
+            []
+          );
+          if (found.length > 0) {
+            console.log(`[DEBUG] traceRoutes: 採掘機(${row},${col}) 方向=${startDir} → 有効ルート発見 (${found.length}本) 他方向はスキップ`);
+            routes.push(...found);
+            foundMinerRoute = true;
+          } else {
+            console.log(`[DEBUG] traceRoutes: 採掘機(${row},${col}) 方向=${startDir} → ルートなし 次方向へ`);
+          }
+        }
+        if (!foundMinerRoute) {
+          console.log(`[DEBUG] traceRoutes: 採掘機(${row},${col}) 全方向でルートなし → ベルトなし扱い（インベントリ直接加算）`);
+        }
+        continue;
+      }
+
+      // 炉・組立機は従来通り全方向探索
       for (const startDir of ['N', 'E', 'S', 'W']) {
         const found = traceFrom(
           grid, row, col, startDir,

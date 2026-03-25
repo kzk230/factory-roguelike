@@ -1,0 +1,1853 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>工業自動化ローグライク — プロトタイプ</title>
+  <style>
+    /* ===== リセット・ベース ===== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ===== ヘッダー（spec §4 UIレイアウト） ===== */
+    #header {
+      background: #16213e;
+      border-bottom: 2px solid #0f3460;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .header-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .header-label {
+      font-size: 11px;
+      color: #8899aa;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .header-value {
+      font-size: 20px;
+      font-weight: bold;
+      color: #e0e0e0;
+    }
+
+    #header-goal .header-value { color: #f0a500; }
+    #header-current .header-value { color: #4ecdc4; }
+    #header-turns .header-value { color: #e84393; }
+
+    /* ===== メインレイアウト ===== */
+    #main {
+      display: flex;
+      flex: 1;
+      padding: 12px;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    /* ===== グリッドエリア（spec §1-1, §4） ===== */
+    #grid-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    #grid-label {
+      font-size: 11px;
+      color: #8899aa;
+      margin-bottom: 6px;
+    }
+
+    /* CSS Grid — 4列 × 5行（spec §2 PARAMS: GRID_COLS=4, GRID_ROWS=5） */
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(5, 1fr);
+      gap: 4px;
+      width: 100%;
+      max-width: 320px;
+      aspect-ratio: 4 / 5;
+    }
+
+    /* グリッドセル（spec §4 グリッドセルの表示） */
+    .grid-cell {
+      background: #2a2a4a;
+      border: 2px solid #3a3a5a;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.15s, border-color 0.15s;
+      min-height: 52px;
+    }
+
+    .grid-cell:hover {
+      background: #3a3a5a;
+      border-color: #5a5aaa;
+    }
+
+    /* 機械セル — 採掘機は初期から配置（spec §1-3） */
+    .grid-cell.machine {
+      background: #1e3a5a;
+      border-color: #4a8abf;
+      cursor: default;
+    }
+
+    /* ベルトセル（確定済み — 従来通り） */
+    .grid-cell.belt {
+      background: #2a3a2a;
+      border-color: #5a8a5a;
+    }
+
+    /* 仮置きベルトセル — 半透明・点線枠（作業1: 仮置き状態の視覚表現） */
+    .grid-cell.belt-tentative {
+      background: rgba(42, 58, 42, 0.55);
+      border: 2px dashed #7aaa7a;
+      opacity: 0.75;
+      cursor: pointer;
+    }
+
+    .grid-cell.belt-tentative:hover {
+      background: rgba(60, 80, 60, 0.7);
+      border-color: #aaddaa;
+      opacity: 0.9;
+    }
+
+    /* エンハンスバッジ（spec §4 ベルトセルの表示） */
+    .enhance-badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      font-size: 9px;
+      font-weight: bold;
+      padding: 1px 3px;
+      border-radius: 3px;
+      line-height: 1;
+    }
+    .enhance-badge.plus1 {
+      background: #1a4a8a;
+      color: #7ab8f5;
+    }
+    .enhance-badge.x2 {
+      background: #8a4a00;
+      color: #f5a84a;
+    }
+
+    /* 経路ハイライト（Step 2: 有効経路の緑ハイライト） */
+    .grid-cell.route-active {
+      box-shadow: inset 0 0 0 2px #44dd88, 0 0 6px rgba(68, 221, 136, 0.4);
+    }
+
+    /* ===== ベルト方向キーインジケーター ===== */
+    /* N/E/S/W 4辺に配置する方向キー文字（▲▼◀▶） */
+    /* 全ベルト共通: 入出力兼用（シアン #00d4ff）で表示。自動判定方式のため入力/出力の区別なし */
+    .dir-key {
+      position: absolute;
+      font-size: 9px;
+      line-height: 1;
+      pointer-events: none;
+      font-style: normal;
+    }
+
+    .dir-key.N { top: 1px;    left: 50%; transform: translateX(-50%); }
+    .dir-key.S { bottom: 1px; left: 50%; transform: translateX(-50%); }
+    .dir-key.E { right: 1px;  top: 50%;  transform: translateY(-50%); }
+    .dir-key.W { left: 1px;   top: 50%;  transform: translateY(-50%); }
+
+    .dir-key.in  { color: #4a9eff; }
+    .dir-key.out { color: #44dd88; }
+    .dir-key.tee { color: #00d4ff; } /* T字: 入出力兼用（シアン） */
+
+    /* 手札カード用（同じクラスを流用、フォントサイズのみ小さく） */
+    .hand-card .dir-key {
+      font-size: 8px;
+    }
+
+    /* ===== サイドパネル（spec §4） ===== */
+    #side-panel {
+      width: 140px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-block {
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 8px;
+      padding: 10px;
+    }
+
+    .panel-title {
+      font-size: 11px;
+      color: #8899aa;
+      font-weight: bold;
+      margin-bottom: 8px;
+      letter-spacing: 0.05em;
+    }
+
+    /* 在庫パネル（spec §4） */
+    .inventory-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      font-size: 13px;
+    }
+
+    .inventory-row + .inventory-row {
+      border-top: 1px solid #2a3a4a;
+    }
+
+    .inventory-icon {
+      font-size: 16px;
+      margin-right: 4px;
+    }
+
+    .inventory-name {
+      flex: 1;
+      font-size: 11px;
+      color: #aabbcc;
+    }
+
+    .inventory-count {
+      font-size: 16px;
+      font-weight: bold;
+      color: #4ecdc4;
+      min-width: 24px;
+      text-align: right;
+    }
+
+    /* 機械設置パネル（Step 3: 機能実装済み） */
+    .machine-buy-btn {
+      width: 100%;
+      background: #2a3a2a;
+      border: 1px solid #4a6a4a;
+      border-radius: 4px;
+      color: #8ab88a;
+      font-size: 12px;
+      padding: 6px;
+      cursor: pointer;
+      margin-bottom: 4px;
+      text-align: left;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .machine-buy-btn:hover:not(:disabled) {
+      background: #3a4a3a;
+      border-color: #7aaa7a;
+    }
+
+    .machine-buy-btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.4;
+    }
+
+    /* 設置待ち状態のボタン強調 */
+    .machine-buy-btn.pending {
+      border-color: #aaddaa;
+      background: #3a5a3a;
+      color: #ccffcc;
+    }
+
+    .machine-buy-btn .cost {
+      font-size: 10px;
+      color: #6a8a6a;
+      display: block;
+    }
+
+    /* ===== 手札エリア（spec §4 手札エリア） ===== */
+    #hand-area {
+      background: #16213e;
+      border-top: 2px solid #0f3460;
+      padding: 10px;
+      flex-shrink: 0;
+    }
+
+    #hand-label {
+      font-size: 11px;
+      color: #8899aa;
+      margin-bottom: 6px;
+      text-align: center;
+    }
+
+    /* 5枚横並び（spec §4: 5枚横並び） */
+    #hand-cards {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    /* 手札カード（spec §4 手札エリア: カード上部に形状アイコン、下部にエンハンス表示） */
+    .hand-card {
+      background: #2a2a4a;
+      border: 2px solid #4a4a7a;
+      border-radius: 8px;
+      width: 62px;
+      min-width: 56px;
+      height: 80px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 4px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .hand-card:hover {
+      border-color: #7a7acc;
+      background: #3a3a5a;
+      transform: translateY(-4px);
+    }
+
+    /* 選択状態（Step 1以降で活性化） */
+    .hand-card.selected {
+      border-color: #f0a500;
+      background: #3a3010;
+      transform: translateY(-6px);
+    }
+
+    .card-icon {
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .card-shape-label {
+      font-size: 9px;
+      color: #8899aa;
+      text-align: center;
+    }
+
+    .card-enhance {
+      font-size: 10px;
+      font-weight: bold;
+      padding: 2px 5px;
+      border-radius: 3px;
+      line-height: 1;
+    }
+
+    .card-enhance.none {
+      color: #555577;
+    }
+
+    .card-enhance.plus1 {
+      background: #1a4a8a;
+      color: #7ab8f5;
+    }
+
+    .card-enhance.x2 {
+      background: #8a4a00;
+      color: #f5a84a;
+    }
+
+    /* 回転インジケーター（Step 1以降で活性化） */
+    .card-rotation {
+      position: absolute;
+      top: 2px;
+      left: 3px;
+      font-size: 9px;
+      color: #555577;
+    }
+
+    /* ===== ターン終了ボタン（spec §4: 見た目のみ — Step 2以降で機能実装） ===== */
+    #footer {
+      background: #16213e;
+      border-top: 1px solid #0f3460;
+      padding: 10px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    #end-turn-btn {
+      background: #0f3460;
+      border: 2px solid #1a5aaf;
+      border-radius: 8px;
+      color: #7ab8f5;
+      font-size: 16px;
+      font-weight: bold;
+      padding: 10px 40px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      letter-spacing: 0.05em;
+    }
+
+    #end-turn-btn:hover {
+      background: #1a4a8a;
+      border-color: #4a8adf;
+    }
+
+    /* ===== レスポンシブ（スマホ対応） ===== */
+    @media (max-width: 480px) {
+      #main {
+        flex-direction: column;
+        padding: 8px;
+        gap: 8px;
+      }
+
+      #side-panel {
+        width: 100%;
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+
+      .panel-block {
+        flex: 1;
+        min-width: 140px;
+      }
+
+      #grid {
+        max-width: 100%;
+        aspect-ratio: 4 / 5;
+      }
+
+      .hand-card {
+        width: 56px;
+        min-width: 50px;
+        height: 72px;
+      }
+
+      #end-turn-btn {
+        padding: 10px 28px;
+        font-size: 15px;
+      }
+    }
+
+    @media (max-width: 360px) {
+      .hand-card {
+        width: 50px;
+        min-width: 44px;
+        height: 66px;
+      }
+
+      .card-icon {
+        font-size: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ===== ヘッダー（spec §4: ヘッダー：目標 / 現在量 / 残りターン） ===== -->
+<header id="header">
+  <div class="header-item" id="header-goal">
+    <span class="header-label">目標</span>
+    <span class="header-value" id="goal-display">鉄板 200個</span>
+  </div>
+  <div class="header-item" id="header-current">
+    <span class="header-label">現在量</span>
+    <span class="header-value" id="current-display">0 個</span>
+  </div>
+  <div class="header-item" id="header-turns">
+    <span class="header-label">残りターン</span>
+    <span class="header-value" id="turns-display">10</span>
+  </div>
+</header>
+
+<!-- ===== メイン ===== -->
+<main id="main">
+
+  <!-- グリッドエリア（spec §1-1: GRID_COLS=4, GRID_ROWS=5） -->
+  <section id="grid-area">
+    <div id="grid-label">フィールド（4×5）</div>
+    <div id="grid"></div>
+  </section>
+
+  <!-- サイドパネル -->
+  <aside id="side-panel">
+
+    <!-- 在庫パネル（spec §1-4 アイテム定義） -->
+    <div class="panel-block" id="inventory-panel">
+      <div class="panel-title">在 庫</div>
+      <div class="inventory-row">
+        <span class="inventory-icon">⬡</span>
+        <span class="inventory-name">鉄鉱石</span>
+        <span class="inventory-count" id="inv-iron-ore">0</span>
+      </div>
+      <div class="inventory-row">
+        <span class="inventory-icon">▬</span>
+        <span class="inventory-name">鉄インゴット</span>
+        <span class="inventory-count" id="inv-iron-ingot">0</span>
+      </div>
+      <div class="inventory-row">
+        <span class="inventory-icon">▪</span>
+        <span class="inventory-name">鉄板</span>
+        <span class="inventory-count" id="inv-iron-plate">0</span>
+      </div>
+    </div>
+
+    <!-- 機械設置パネル（Step 3: 機能実装済み） -->
+    <div class="panel-block" id="machine-panel">
+      <div class="panel-title">機械購入</div>
+      <button class="machine-buy-btn" id="buy-furnace">
+        🔥 炉
+        <span class="cost">鉄鉱石 ×2</span>
+      </button>
+      <button class="machine-buy-btn" id="buy-assembler">
+        ⚙ 組立機
+        <span class="cost">鉄インゴット ×3</span>
+      </button>
+      <button class="machine-buy-btn" id="buy-miner">
+        ⛏ 採掘機（2台目〜）
+        <span class="cost">鉄鉱石 ×2</span>
+      </button>
+      <div id="machine-pending-label" style="display:none; font-size:10px; color:#aaddaa; margin-top:4px; text-align:center;"></div>
+    </div>
+
+  </aside>
+</main>
+
+<!-- ===== 手札エリア（spec §4: 5枚横並び） ===== -->
+<section id="hand-area">
+  <div id="hand-label">手札（クリックで選択 / 選択中に再クリックで回転 / 仮置きをクリックで回転 / 仮置きを右クリックまたはダブルクリックで手札に戻す）</div>
+  <div id="hand-cards"></div>
+</section>
+
+<!-- ===== ターン終了ボタン ===== -->
+<footer id="footer">
+  <button id="end-turn-btn">ターン終了</button>
+</footer>
+
+<script>
+/**
+ * @file prototype.html (inline script)
+ * @version 0.4.5 — 直線・カーブをT字と同じ2ポート自動判定方式に変更
+ * @description 工業自動化ローグライク Webプロトタイプ
+ *              作業1: 仮置きベルトをクリックで90度回転。右クリック/ダブルクリックで手札に戻す。
+ *              Step 3: 炉・組立機・2台目採掘機の購入と設置。レシピ処理は既存のrunProductionで対応。
+ *              方向UI: 全ベルト共通で入出力兼用（シアン）表示。T字と同じ自動判定方式に統一。
+ */
+
+/* =====================================================
+ * § 2. チューニング用パラメータ一覧（spec §2）
+ * ===================================================== */
+const PARAMS = {
+  // === グリッド ===
+  GRID_COLS: 4,
+  GRID_ROWS: 5,
+
+  // === 勝敗条件 ===
+  GOAL_ITEM: 'iron_plate',
+  GOAL_AMOUNT: 200,     // 達成すべき在庫量（規定T終了時点の現在在庫で判定）
+  MAX_TURNS: 10,        // 制限ターン数
+
+  // === 手札 ===
+  HAND_SIZE: 5,         // 毎ターンドロー枚数
+
+  // === デッキ構成（直接枚数で定義。合計17枚）（spec §7）===
+  DECK_CARDS: {
+    straight_normal:    4,  // ノーマル直線
+    straight_x2:        1,  // ×2付き直線
+    curve_right_normal: 4,  // ノーマル右カーブ
+    curve_right_plus1:  1,  // +1付き右カーブ
+    curve_left_normal:  4,  // ノーマル左カーブ
+    curve_left_plus1:   1,  // +1付き左カーブ
+    tee_normal:         1,  // ノーマルT字
+    tee_x2:             1,  // ×2付きT字
+  },
+
+  // === 機械コスト ===
+  FURNACE_COST:     { iron_ore: 2 },
+  ASSEMBLER_COST:   { iron_ingot: 3 },
+  MINER_EXTRA_COST: { iron_ore: 2 }, // 2台目以降の採掘機購入コスト
+
+  // === 採掘機初期配置（spec §1-3）===
+  MINER_POSITION: { row: 0, col: 0 },  // 1台目は固定
+};
+
+/* =====================================================
+ * § 1-4. アイテム定義（spec §1-4）
+ * ===================================================== */
+const Items = {
+  iron_ore:   { label: '鉄鉱石',       icon: '⬡' },
+  iron_ingot: { label: '鉄インゴット',  icon: '▬' },
+  iron_plate: { label: '鉄板',          icon: '▪' },
+};
+
+/* =====================================================
+ * § 1-3. 機械タイプ定義（spec §1-3, §8）
+ * ===================================================== */
+const MachineTypes = {
+  miner: {
+    label: '採掘機',
+    icon: '⛏',
+    outputItem: 'iron_ore',
+    outputRate: 2,       // 毎R終了時の産出量（固定）
+    recipe: null,        // 入力不要
+    cost: { iron_ore: 2 },
+    acceptsInputFromAnyDir: false,
+  },
+  furnace: {
+    label: '炉',
+    icon: '🔥',
+    inputItem: 'iron_ore',
+    outputItem: 'iron_ingot',
+    conversionRate: 1,   // 鉄鉱石1 → 鉄インゴット1
+    cost: { iron_ore: 2 },
+    acceptsInputFromAnyDir: true,
+  },
+  assembler: {
+    label: '組立機',
+    icon: '⚙',
+    inputItem: 'iron_ingot',
+    outputItem: 'iron_plate',
+    conversionRate: 1,   // 鉄インゴット1 → 鉄板1
+    cost: { iron_ingot: 3 },
+    acceptsInputFromAnyDir: true,
+  },
+};
+
+/* =====================================================
+ * § 1-2. ベルトカード — 形状ごとの表示定義（spec §1-2）
+ * shape: 'straight' | 'curve_right' | 'curve_left' | 'tee'
+ * enhance: null | '+1' | 'x2'
+ * ===================================================== */
+
+/** カードキーを (shape, enhance) に分解する */
+function parseCardKey(key) {
+  // key例: 'straight_normal', 'curve_right_x2', 'tee_plus1'
+  if (key.startsWith('straight')) {
+    return { shape: 'straight', enhance: key.includes('x2') ? 'x2' : null };
+  }
+  if (key.startsWith('curve_right')) {
+    return { shape: 'curve_right', enhance: key.includes('plus1') ? '+1' : null };
+  }
+  if (key.startsWith('curve_left')) {
+    return { shape: 'curve_left', enhance: key.includes('plus1') ? '+1' : null };
+  }
+  if (key.startsWith('tee')) {
+    return { shape: 'tee', enhance: key.includes('x2') ? 'x2' : null };
+  }
+  return { shape: 'straight', enhance: null };
+}
+
+/** ベルト形状に対応するアイコン文字を返す（rotation 0 基準） */
+const BELT_ICONS = {
+  straight:    '→',
+  curve_right: '↱',
+  curve_left:  '↰',
+  tee:         '⊤',
+};
+
+/** ベルトの形状ラベル（短縮） */
+const BELT_SHAPE_LABELS = {
+  straight:    '直線',
+  curve_right: '右カーブ',
+  curve_left:  '左カーブ',
+  tee:         'T字',
+};
+
+/* =====================================================
+ * § 1-1. グリッド生成（spec §1-1）
+ * ===================================================== */
+
+/** セル1つを生成する */
+function createCell() {
+  return {
+    type: 'empty',   // 'empty' | 'belt' | 'machine'
+    belt: null,      // BeltCard | null
+    machine: null,   // MachineInstance | null
+    // 作業1: 仮置き状態管理
+    // tentative: true = そのターン中に仮置きされたベルト（手札に戻せる）
+    // tentative: false = 確定済みベルト（動かせない）
+    tentative: false,
+  };
+}
+
+/** グリッド全体（GRID_ROWS × GRID_COLS の2次元配列）を生成する */
+function createGrid() {
+  return Array.from({ length: PARAMS.GRID_ROWS }, () =>
+    Array.from({ length: PARAMS.GRID_COLS }, createCell)
+  );
+}
+
+/* =====================================================
+ * § 1-3. 機械インスタンス生成（spec §1-3）
+ * ===================================================== */
+
+/** 機械インスタンスを生成する */
+function createMachineInstance(type, row, col) {
+  return {
+    type,
+    row,
+    col,
+    beltOutput: null,  // null = 全量をベルトに流す（spec §3 出力分配）
+  };
+}
+
+/* =====================================================
+ * § 1-5. GameState 初期化（spec §1-5）
+ * ===================================================== */
+
+/** GameState を初期化して返す */
+function createGameState() {
+  const grid = createGrid();
+
+  // 採掘機を MINER_POSITION に初期配置（spec §1-3: 1台目は固定）
+  const { row: mr, col: mc } = PARAMS.MINER_POSITION;
+  const miner = createMachineInstance('miner', mr, mc);
+  grid[mr][mc].type = 'machine';
+  grid[mr][mc].machine = miner;
+
+  const state = {
+    grid,
+
+    // 在庫（spec §1-5）
+    inventory: {
+      iron_ore:   0,
+      iron_ingot: 0,
+      iron_plate: 0,
+    },
+
+    // ターン
+    currentTurn: 1,
+    maxTurns: PARAMS.MAX_TURNS,
+
+    // 目標
+    goal: {
+      item:   PARAMS.GOAL_ITEM,
+      amount: PARAMS.GOAL_AMOUNT,
+    },
+
+    // デッキ・手札・捨て札（spec §7）
+    deck:        [],
+    hand:        [],
+    discardPile: [],
+
+    // ゲームフェーズ
+    phase: 'playing',  // 'playing' | 'cleared' | 'failed'
+
+    // 選択中の手札カード（Step 1で使用）
+    selectedCard: null,
+
+    // Step 2: 最後のターンで有効だった経路セル座標セット（ハイライト用）
+    activeRouteCells: new Set(),  // "row,col" 形式の文字列集合
+
+    // Step 3: 設置待ち機械タイプ（購入ボタンクリック後、グリッドセルをクリックするまでの状態）
+    // null | 'furnace' | 'assembler' | 'miner'
+    pendingMachine: null,
+  };
+
+  // デッキ初期化（spec §7 デッキ構成17枚）
+  initDeck(state);
+
+  // 初期手札ドロー
+  drawHand(state);
+
+  return state;
+}
+
+/* =====================================================
+ * § 7. デッキ操作（spec §7）
+ * ===================================================== */
+
+/** カードのユニークIDカウンター */
+let _cardIdCounter = 0;
+
+/** BeltCard を生成する */
+function createBeltCard(shape, enhance) {
+  return {
+    id: `card_${++_cardIdCounter}`,
+    shape,
+    rotation: 0,
+    enhance,  // null | '+1' | 'x2'
+  };
+}
+
+/**
+ * デッキを DECK_CARDS の枚数定義に従い初期化する（spec §7）
+ * @param {Object} state
+ */
+function initDeck(state) {
+  const cards = [];
+  for (const [key, count] of Object.entries(PARAMS.DECK_CARDS)) {
+    const { shape, enhance } = parseCardKey(key);
+    for (let i = 0; i < count; i++) {
+      cards.push(createBeltCard(shape, enhance));
+    }
+  }
+  state.deck = shuffle([...cards]);
+  state.hand = [];
+  state.discardPile = [];
+}
+
+/**
+ * Fisher-Yatesアルゴリズムでシャッフルして返す（破壊的）（spec §7）
+ * @param {Array} arr
+ * @returns {Array}
+ */
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/**
+ * ターン開始時に手札をリセットし HAND_SIZE 枚ドローする（spec §7）
+ * @param {Object} state
+ */
+function drawHand(state) {
+  // 1. 手札を全て捨て札に移す
+  state.discardPile.push(...state.hand);
+  state.hand = [];
+
+  // 2. HAND_SIZE 枚ドローする
+  for (let i = 0; i < PARAMS.HAND_SIZE; i++) {
+    // デッキが空になったら捨て札をシャッフルしてデッキに補充
+    if (state.deck.length === 0) {
+      if (state.discardPile.length === 0) break; // 捨て札も空 = ドロー不可
+      state.deck = shuffle([...state.discardPile]);
+      state.discardPile = [];
+    }
+    state.hand.push(state.deck.pop());
+  }
+}
+
+/* =====================================================
+ * § 3. 経路追跡アルゴリズム（spec §3）
+ * Step 2: traceRoutes / calcProduction / aggregateInputs
+ * ===================================================== */
+
+/** 方向→セル移動量（spec §3）*/
+const DIR_DELTA = {
+  N: { dr: -1, dc:  0 },
+  S: { dr:  1, dc:  0 },
+  E: { dr:  0, dc:  1 },
+  W: { dr:  0, dc: -1 },
+};
+
+/** 反対方向（spec §3）*/
+const OPPOSITE = { N: 'S', S: 'N', E: 'W', W: 'E' };
+
+/**
+ * ベルトの入口方向を返す（rotation から計算）
+ * spec §1-2 方向定義テーブル参照
+ * @param {Object} belt - BeltCard
+ * @returns {string} 'N'|'E'|'S'|'W'
+ */
+function getBeltInDir(belt) {
+  const { shape, rotation } = belt;
+  // spec §1-2 テーブル
+  const table = {
+    straight:    ['W', 'N', 'E', 'S'],  // rot 0/90/180/270
+    curve_right: ['W', 'N', 'E', 'S'],
+    curve_left:  ['E', 'S', 'W', 'N'],
+    tee:         ['W', 'N', 'E', 'S'],
+  };
+  const idx = (rotation / 90) % 4;
+  return table[shape][idx];
+}
+
+/**
+ * ベルトの出口方向を返す（straight / curve_right / curve_left 用）
+ * @param {Object} belt
+ * @returns {string}
+ */
+function getBeltOutDir(belt) {
+  const { shape, rotation } = belt;
+  const table = {
+    straight:    ['E', 'S', 'W', 'N'],
+    curve_right: ['N', 'E', 'S', 'W'],
+    curve_left:  ['N', 'E', 'S', 'W'],
+  };
+  const idx = (rotation / 90) % 4;
+  return table[shape][idx];
+}
+
+/**
+ * T字ベルトの出口方向1を返す
+ * @param {Object} belt
+ * @returns {string}
+ */
+function getBeltOutDir1(belt) {
+  // tee: rot 0=N, 90=E, 180=S, 270=W
+  const table = ['N', 'E', 'S', 'W'];
+  const idx = (belt.rotation / 90) % 4;
+  return table[idx];
+}
+
+/**
+ * T字ベルトの出口方向2を返す
+ * @param {Object} belt
+ * @returns {string}
+ */
+function getBeltOutDir2(belt) {
+  // tee: rot 0=E, 90=S, 180=W, 270=N
+  const table = ['E', 'S', 'W', 'N'];
+  const idx = (belt.rotation / 90) % 4;
+  return table[idx];
+}
+
+/**
+ * 入ってきた方向に対してベルトの出口方向を返す（spec §3）
+ * 通過不可なら空配列。T字は2方向。
+ * @param {Object} belt
+ * @param {string} incomingDir - このセルに「入ってきた」方向（進行方向そのもの）
+ * @returns {string[]}
+ */
+function resolveOutDirs(belt, incomingDir) {
+  const entryDir = OPPOSITE[incomingDir]; // 入ってきた側の方位
+
+  // T字：3辺のいずれかから入力を受け付け、残り2辺を出力として返す（自動判定）
+  if (belt.shape === 'tee') {
+    const allDirs = [getBeltInDir(belt), getBeltOutDir1(belt), getBeltOutDir2(belt)];
+    console.log(`[DEBUG] resolveOutDirs: tee rot=${belt.rotation} | incomingDir=${incomingDir} | entryDir=${entryDir} | allDirs=[${allDirs}]`);
+    if (allDirs.includes(entryDir)) {
+      const outDirs = allDirs.filter(d => d !== entryDir);
+      console.log(`[DEBUG] resolveOutDirs: tee → 入力辺=${entryDir} 出力辺=[${outDirs}]`);
+      return outDirs;
+    }
+    console.log(`[DEBUG] resolveOutDirs: tee → entryDir=${entryDir} はT字の3辺にない → 通過不可`);
+    return []; // T字の3辺以外からは入れない
+  }
+
+  // straight / curve_right / curve_left: 2ポートのいずれかから入力を受け付け、もう一方に出力する（自動判定）
+  const allDirs = [getBeltInDir(belt), getBeltOutDir(belt)];
+  console.log(`[DEBUG] resolveOutDirs: shape=${belt.shape} rot=${belt.rotation} | incomingDir=${incomingDir} | entryDir=${entryDir} | allDirs=[${allDirs}]`);
+  if (allDirs.includes(entryDir)) {
+    const outDirs = allDirs.filter(d => d !== entryDir);
+    console.log(`[DEBUG] resolveOutDirs: ${belt.shape} → 入力辺=${entryDir} 出力辺=[${outDirs}]`);
+    return outDirs;
+  }
+  console.log(`[DEBUG] resolveOutDirs: ${belt.shape} → entryDir=${entryDir} は2ポートにない → 通過不可`);
+  return []; // 2ポート以外からは入れない
+}
+
+/**
+ * グリッド座標がグリッド外かどうか判定
+ * @param {number} row
+ * @param {number} col
+ * @returns {boolean}
+ */
+function outOfBounds(row, col) {
+  return row < 0 || row >= PARAMS.GRID_ROWS || col < 0 || col >= PARAMS.GRID_COLS;
+}
+
+/**
+ * インベントリ受け口ルート（終点が機械ではなくインベントリ）を生成
+ * @param {Array} cells - 訪問済みセル座標（起点機械のセルを含む）
+ * @param {Object} startMachine - 起点機械インスタンス
+ * @param {Array} belts - 経路上のベルト
+ * @returns {Object} Route
+ */
+function buildInventoryRoute(cells, startMachine, belts) {
+  return {
+    cells: [...cells],
+    startMachine,
+    endMachine: null,  // null = インベントリ受け口
+    belts: [...belts],
+  };
+}
+
+/**
+ * 機械終点ルートを生成
+ * @param {Array} cells
+ * @param {Object} startMachine
+ * @param {Object} endMachine
+ * @param {number} endRow
+ * @param {number} endCol
+ * @param {Array} belts
+ * @returns {Object} Route
+ */
+function buildRoute(cells, startMachine, endMachine, endRow, endCol, belts) {
+  return {
+    cells: [...cells, { row: endRow, col: endCol }],
+    startMachine,
+    endMachine,
+    belts: [...belts],
+  };
+}
+
+/**
+ * 指定セルから指定方向に経路追跡（再帰）（spec §3）
+ * @param {Array[][]} grid
+ * @param {number} row - 現在行（最後に訪問したセル）
+ * @param {number} col - 現在列
+ * @param {string} dir - 進行方向（次のセルへの方向）
+ * @param {Array} visited - 訪問済みセル座標
+ * @param {Object} startMachine
+ * @param {Array} belts - 経路上のベルト
+ * @returns {Object[]} 発見した有効経路
+ */
+function traceFrom(grid, row, col, dir, visited, startMachine, belts) {
+  const { dr, dc } = DIR_DELTA[dir];
+  const nextRow = row + dr;
+  const nextCol = col + dc;
+
+  console.log(`[DEBUG] traceFrom: from (${row},${col}) dir=${dir} → next (${nextRow},${nextCol}) | belts=${belts.length}`);
+
+  // グリッド外 → インベントリに直接加算
+  if (outOfBounds(nextRow, nextCol)) {
+    if (belts.length > 0) {
+      console.log(`[DEBUG] traceFrom: グリッド外（インベントリルート）belts=${belts.length}`);
+      return [buildInventoryRoute(visited, startMachine, belts)];
+    }
+    console.log(`[DEBUG] traceFrom: グリッド外（ベルトなし、スキップ）`);
+    return [];
+  }
+
+  // ループ検出
+  if (visited.some(v => v.row === nextRow && v.col === nextCol)) {
+    console.log(`[DEBUG] traceFrom: ループ検出 → スキップ`);
+    return [];
+  }
+
+  const nextCell = grid[nextRow][nextCol];
+  console.log(`[DEBUG] traceFrom: nextCell.type=${nextCell.type}${nextCell.type === 'belt' ? ` shape=${nextCell.belt.shape} rot=${nextCell.belt.rotation}` : ''}${nextCell.type === 'machine' ? ` machineType=${nextCell.machine.type}` : ''}`);
+
+  // 次のセルが機械 → 経路完成（アイテム互換性チェック込み）
+  if (nextCell.type === 'machine') {
+    if (!MachineTypes[nextCell.machine.type].acceptsInputFromAnyDir) {
+      console.log(`[DEBUG] traceFrom: 機械(${nextCell.machine.type})は入力不可 → スキップ`);
+      return [];
+    }
+    // 起点機械の出力アイテムと終点機械の入力アイテムが一致するか確認
+    const startOutputItem = MachineTypes[startMachine.type].outputItem;
+    const endInputItem    = MachineTypes[nextCell.machine.type].inputItem;
+    if (startOutputItem !== endInputItem) {
+      console.log(`[DEBUG] traceFrom: アイテム不一致 startOutput=${startOutputItem} endInput=${endInputItem} → スキップ`);
+      return [];
+    }
+    console.log(`[DEBUG] traceFrom: 機械(${nextCell.machine.type})に到達 → 経路完成！ belts=${belts.length}`);
+    return [buildRoute(visited, startMachine, nextCell.machine, nextRow, nextCol, belts)];
+  }
+
+  // 次のセルがベルト（確定または仮置き）→ 通過判定
+  if (nextCell.type === 'belt') {
+    const outDirs = resolveOutDirs(nextCell.belt, dir);
+    if (outDirs.length === 0) {
+      console.log(`[DEBUG] traceFrom: ベルト通過不可（方向ミスマッチ）`);
+      return [];
+    }
+    const results = [];
+    for (const outDir of outDirs) {
+      const found = traceFrom(
+        grid, nextRow, nextCol, outDir,
+        [...visited, { row: nextRow, col: nextCol }],
+        startMachine,
+        [...belts, nextCell.belt]
+      );
+      results.push(...found);
+    }
+    return results;
+  }
+
+  // 空セルで終端 → インベントリに直接加算（ベルトがある場合のみ）
+  if (belts.length > 0) {
+    console.log(`[DEBUG] traceFrom: 空セルで終端（インベントリルート）belts=${belts.length}`);
+    return [buildInventoryRoute(visited, startMachine, belts)];
+  }
+  console.log(`[DEBUG] traceFrom: 空セルで終端（ベルトなし、スキップ）`);
+  return [];
+}
+
+/**
+ * グリッド上の全機械を起点として経路を追跡する（spec §3）
+ * 採掘機・炉・組立機いずれも起点になれる汎用設計。
+ * ただし採掘機のみ outputRate を起点産出量として使う。
+ * 炉・組立機は aggregateInputs で算出した入力量を使う（後処理）。
+ * @param {Array[][]} grid
+ * @param {string|null} filterType - 起点機械タイプを絞り込む場合に指定
+ * @returns {Object[]} Route[]
+ */
+function traceRoutes(grid, filterType = null) {
+  const routes = [];
+
+  for (let row = 0; row < PARAMS.GRID_ROWS; row++) {
+    for (let col = 0; col < PARAMS.GRID_COLS; col++) {
+      const cell = grid[row][col];
+      if (cell.type !== 'machine') continue;
+      if (filterType && cell.machine.type !== filterType) continue;
+
+      const machine = cell.machine;
+      for (const startDir of ['N', 'E', 'S', 'W']) {
+        const found = traceFrom(
+          grid, row, col, startDir,
+          [{ row, col }],
+          machine,
+          []
+        );
+        routes.push(...found);
+      }
+    }
+  }
+
+  return routes;
+}
+
+/**
+ * 1本の経路から毎ターンの生産量を計算する（spec §3）
+ * エンハンスは上流から下流へ逐次適用。
+ * @param {Object} route
+ * @param {number} startAmount - 起点機械の産出量（または前段からの入力量）
+ * @returns {number}
+ */
+function calcProduction(route, startAmount) {
+  let amount = startAmount;
+
+  for (const belt of route.belts) {
+    if (belt.enhance === '+1') amount += 1;
+    if (belt.enhance === 'x2') amount *= 2;
+  }
+
+  return amount;
+}
+
+/**
+ * 同じ機械を終点とする複数経路の生産量を合算する（spec §3）
+ * @param {Object[]} routes
+ * @param {Map<Object, number>} machineOutputMap - 起点機械インスタンス → 産出量
+ * @returns {Map<Object, number>} 終点機械インスタンス → 合計入力量
+ */
+function aggregateInputs(routes, machineOutputMap) {
+  const inputMap = new Map();
+
+  for (const route of routes) {
+    const startAmount = machineOutputMap.get(route.startMachine) || 0;
+    const production = calcProduction(route, startAmount);
+    const current = inputMap.get(route.endMachine) || 0;
+    inputMap.set(route.endMachine, current + production);
+  }
+
+  return inputMap;
+}
+
+/**
+ * ターン終了時の生産計算（多段チェーン対応）（spec §3, Step 2）
+ *
+ * 処理順：採掘機 → 炉 → 組立機（上流→下流）
+ * 多段チェーンは1ターンで全段変換（遅延なし）。
+ *
+ * @param {Object} state
+ * @returns {{ inventoryDelta: Object, activeRouteCells: Set<string> }}
+ */
+function runProduction(state) {
+  const { grid } = state;
+  const inventoryDelta = { iron_ore: 0, iron_ingot: 0, iron_plate: 0 };
+  const activeCells = new Set();  // "row,col" 文字列
+
+  // 各機械の「ターン内産出量」を管理するMap
+  // 採掘機: outputRate 固定
+  // 炉・組立機: 前段からの入力量に基づいて決まる
+  const machineOutputMap = new Map();
+
+  // ===== STEP A: 採掘機の産出量を設定 =====
+  console.log('[DEBUG] runProduction: STEP A — 採掘機の産出量設定');
+  for (let row = 0; row < PARAMS.GRID_ROWS; row++) {
+    for (let col = 0; col < PARAMS.GRID_COLS; col++) {
+      const cell = grid[row][col];
+      if (cell.type === 'machine' && cell.machine.type === 'miner') {
+        machineOutputMap.set(cell.machine, MachineTypes.miner.outputRate);
+        console.log(`[DEBUG] STEP A: 採掘機 (${row},${col}) outputRate=${MachineTypes.miner.outputRate}`);
+      }
+    }
+  }
+
+  // ===== STEP B: 採掘機起点の経路を追跡 → 炉・インベントリへの搬送 =====
+  console.log('[DEBUG] runProduction: STEP B — 採掘機起点の経路追跡開始');
+  const minerRoutes = traceRoutes(grid, 'miner');
+
+  // 採掘機起点の経路セルをハイライト対象に追加
+  console.log(`[DEBUG] STEP B: minerRoutes 発見数=${minerRoutes.length}`);
+  for (const route of minerRoutes) {
+    console.log(`[DEBUG] STEP B: ルート — start=(${route.startMachine.row},${route.startMachine.col}) endMachine=${route.endMachine ? `(${route.endMachine.row},${route.endMachine.col}) type=${route.endMachine.type}` : 'null(インベントリ)'} belts=${route.belts.length}`);
+    for (const cell of route.cells) {
+      activeCells.add(`${cell.row},${cell.col}`);
+    }
+  }
+
+  // 終点別に入力量を合算
+  const furnaceInputMap = aggregateInputs(minerRoutes, machineOutputMap);
+  console.log(`[DEBUG] STEP B: furnaceInputMap サイズ=${furnaceInputMap.size}`);
+  for (const [machine, amount] of furnaceInputMap.entries()) {
+    console.log(`[DEBUG] STEP B: furnaceInputMap key=${machine ? `(${machine.row},${machine.col}) type=${machine.type}` : 'null'} amount=${amount}`);
+  }
+
+  // インベントリ受け口ルート（endMachine === null）の鉄鉱石を在庫へ
+  const invRoutes = minerRoutes.filter(r => r.endMachine === null);
+  console.log(`[DEBUG] STEP B: invRoutes（インベントリ直接）数=${invRoutes.length}`);
+  for (const route of invRoutes) {
+    const startAmount = machineOutputMap.get(route.startMachine) || 0;
+    const prod = calcProduction(route, startAmount);
+    console.log(`[DEBUG] STEP B: 鉄鉱石→インベントリ +${prod}`);
+    inventoryDelta.iron_ore += prod;
+  }
+
+  // ベルトなし採掘機 → 直接インベントリ（spec §3 インベントリ受け口ルール）
+  for (const [machine, outputRate] of machineOutputMap.entries()) {
+    if (machine.type !== 'miner') continue;
+    const hasAnyRoute = minerRoutes.some(r => r.startMachine === machine);
+    if (!hasAnyRoute) {
+      console.log(`[DEBUG] STEP B: ベルトなし採掘機(${machine.row},${machine.col}) → インベントリ +${outputRate}`);
+      inventoryDelta.iron_ore += outputRate;
+    }
+  }
+
+  // ===== STEP C: 炉の産出量を設定（入力量 × conversionRate） =====
+  console.log('[DEBUG] runProduction: STEP C — 炉の産出量設定');
+  for (const [machine, inputAmount] of furnaceInputMap.entries()) {
+    if (machine === null) continue;  // インベントリ受け口はスキップ
+    if (machine.type !== 'furnace') continue;
+    const outputAmount = inputAmount * MachineTypes.furnace.conversionRate;
+    machineOutputMap.set(machine, outputAmount);
+    console.log(`[DEBUG] STEP C: 炉(${machine.row},${machine.col}) inputAmount=${inputAmount} → outputAmount=${outputAmount}`);
+  }
+
+  // ===== STEP D: 炉起点の経路を追跡 → 組立機・インベントリへの搬送 =====
+  console.log('[DEBUG] runProduction: STEP D — 炉起点の経路追跡開始');
+  const furnaceRoutes = traceRoutes(grid, 'furnace');
+
+  console.log(`[DEBUG] STEP D: furnaceRoutes 発見数=${furnaceRoutes.length}`);
+  for (const route of furnaceRoutes) {
+    console.log(`[DEBUG] STEP D: ルート — start=(${route.startMachine.row},${route.startMachine.col}) endMachine=${route.endMachine ? `(${route.endMachine.row},${route.endMachine.col}) type=${route.endMachine.type}` : 'null(インベントリ)'} belts=${route.belts.length}`);
+    for (const cell of route.cells) {
+      activeCells.add(`${cell.row},${cell.col}`);
+    }
+  }
+
+  const assemblerInputMap = aggregateInputs(furnaceRoutes, machineOutputMap);
+
+  // インベントリ受け口ルートの鉄インゴットを在庫へ
+  const ingotInvRoutes = furnaceRoutes.filter(r => r.endMachine === null);
+  console.log(`[DEBUG] STEP D: ingotInvRoutes（インベントリ直接）数=${ingotInvRoutes.length}`);
+  for (const route of ingotInvRoutes) {
+    const startAmount = machineOutputMap.get(route.startMachine) || 0;
+    const prod = calcProduction(route, startAmount);
+    console.log(`[DEBUG] STEP D: 鉄インゴット→インベントリ +${prod}`);
+    inventoryDelta.iron_ingot += prod;
+  }
+
+  // ===== STEP E: 組立機の産出量を設定 =====
+  console.log('[DEBUG] runProduction: STEP E — 組立機の産出量設定');
+  for (const [machine, inputAmount] of assemblerInputMap.entries()) {
+    if (machine === null) continue;
+    if (machine.type !== 'assembler') continue;
+    const outputAmount = inputAmount * MachineTypes.assembler.conversionRate;
+    machineOutputMap.set(machine, outputAmount);
+    console.log(`[DEBUG] STEP E: 組立機(${machine.row},${machine.col}) inputAmount=${inputAmount} → outputAmount=${outputAmount}`);
+  }
+
+  // ===== STEP F: 組立機起点の経路を追跡 → インベントリへの搬送 =====
+  console.log('[DEBUG] runProduction: STEP F — 組立機起点の経路追跡開始');
+  const assemblerRoutes = traceRoutes(grid, 'assembler');
+
+  for (const route of assemblerRoutes) {
+    for (const cell of route.cells) {
+      activeCells.add(`${cell.row},${cell.col}`);
+    }
+  }
+
+  console.log(`[DEBUG] STEP F: assemblerRoutes 発見数=${assemblerRoutes.length}`);
+  const plateInvMap = aggregateInputs(assemblerRoutes, machineOutputMap);
+
+  // インベントリ受け口ルートの鉄板を在庫へ
+  for (const [machine, amount] of plateInvMap.entries()) {
+    if (machine === null) {
+      console.log(`[DEBUG] STEP F: 鉄板→インベントリ +${amount}`);
+      inventoryDelta.iron_plate += amount;
+    }
+  }
+
+  // ===== STEP G: 炉・組立機の出力がベルトなしで直接インベントリに落ちるケース =====
+  console.log('[DEBUG] runProduction: STEP G — ベルトなし出力のインベントリ落下チェック');
+  for (const [machine, inputAmount] of furnaceInputMap.entries()) {
+    if (machine === null) continue;
+    if (machine.type !== 'furnace') continue;
+    const hasFurnaceRoute = furnaceRoutes.some(r => r.startMachine === machine);
+    console.log(`[DEBUG] STEP G: 炉(${machine.row},${machine.col}) inputAmount=${inputAmount} hasFurnaceRoute=${hasFurnaceRoute}`);
+    if (!hasFurnaceRoute) {
+      const ingotAmount = inputAmount * MachineTypes.furnace.conversionRate;
+      console.log(`[DEBUG] STEP G: 炉(${machine.row},${machine.col}) ベルトなし → 鉄インゴット→インベントリ +${ingotAmount}`);
+      inventoryDelta.iron_ingot += ingotAmount;
+    }
+  }
+
+  for (const [machine, inputAmount] of assemblerInputMap.entries()) {
+    if (machine === null) continue;
+    if (machine.type !== 'assembler') continue;
+    const hasAssemblerRoute = assemblerRoutes.some(r => r.startMachine === machine);
+    console.log(`[DEBUG] STEP G: 組立機(${machine.row},${machine.col}) inputAmount=${inputAmount} hasAssemblerRoute=${hasAssemblerRoute}`);
+    if (!hasAssemblerRoute) {
+      const plateAmount = inputAmount * MachineTypes.assembler.conversionRate;
+      console.log(`[DEBUG] STEP G: 組立機(${machine.row},${machine.col}) ベルトなし → 鉄板→インベントリ +${plateAmount}`);
+      inventoryDelta.iron_plate += plateAmount;
+    }
+  }
+
+  console.log('[DEBUG] runProduction: 完了 inventoryDelta=', JSON.stringify(inventoryDelta));
+  return { inventoryDelta, activeRouteCells: activeCells };
+}
+
+/* =====================================================
+ * 作業1: 仮置きベルトの確定処理
+ * ===================================================== */
+
+/**
+ * グリッド上の全仮置きベルトを確定状態にする
+ * @param {Object} state
+ */
+function confirmTentativeBelts(state) {
+  for (let row = 0; row < PARAMS.GRID_ROWS; row++) {
+    for (let col = 0; col < PARAMS.GRID_COLS; col++) {
+      const cell = state.grid[row][col];
+      if (cell.type === 'belt' && cell.tentative) {
+        cell.tentative = false;
+      }
+    }
+  }
+}
+
+/* =====================================================
+ * ベルト方向矢印ヘルパー
+ * ===================================================== */
+
+/**
+ * ベルトの出口方向を全て返す（straight/curve/tee 統合版）
+ * @param {Object} belt - BeltCard
+ * @returns {string[]} 出力方向配列
+ */
+function getAllOutDirs(belt) {
+  if (belt.shape === 'tee') {
+    return [getBeltOutDir1(belt), getBeltOutDir2(belt)];
+  }
+  return [getBeltOutDir(belt)];
+}
+
+/** 方向 → 方向キー文字 */
+const DIR_CHAR = { N: '▲', S: '▼', E: '▶', W: '◀' };
+
+/**
+ * ベルトの方向キー文字DOM要素を生成して containerEl に追加する
+ * 入力=青 (#4a9eff)、出力=緑 (#44dd88)
+ * @param {Object} belt - BeltCard（shape, rotation を持つ）
+ * @param {Element} containerEl - 方向キーを追加する親要素
+ */
+function appendBeltArrows(belt, containerEl) {
+  // 全ベルト共通: 入出力兼用（シアン）で表示
+  // 直線・カーブは2ポート、T字は3ポート、いずれも自動判定方式のため区別なし
+  let allDirs;
+  if (belt.shape === 'tee') {
+    allDirs = [getBeltInDir(belt), getBeltOutDir1(belt), getBeltOutDir2(belt)];
+  } else {
+    allDirs = [getBeltInDir(belt), getBeltOutDir(belt)];
+  }
+  for (const dir of allDirs) {
+    const key = document.createElement('span');
+    key.className = `dir-key tee ${dir}`;
+    key.textContent = DIR_CHAR[dir];
+    containerEl.appendChild(key);
+  }
+}
+
+/* =====================================================
+ * レンダリング
+ * ===================================================== */
+
+/**
+ * ヘッダー更新（目標 / 現在量 / 残りターン）（spec §4）
+ * @param {Object} state
+ */
+function renderHeader(state) {
+  const goalItem = Items[state.goal.item];
+  document.getElementById('goal-display').textContent =
+    `${goalItem.icon} ${goalItem.label} ${state.goal.amount}個`;
+  document.getElementById('current-display').textContent =
+    `${state.inventory[state.goal.item]} 個`;
+  document.getElementById('turns-display').textContent =
+    `${state.maxTurns - state.currentTurn + 1}`;
+}
+
+/**
+ * グリッド描画（spec §1-1, §4 グリッドセルの表示）
+ * @param {Object} state
+ */
+function renderGrid(state) {
+  const gridEl = document.getElementById('grid');
+  gridEl.innerHTML = '';
+
+  for (let row = 0; row < PARAMS.GRID_ROWS; row++) {
+    for (let col = 0; col < PARAMS.GRID_COLS; col++) {
+      const cell = state.grid[row][col];
+      const cellEl = document.createElement('div');
+      cellEl.dataset.row = row;
+      cellEl.dataset.col = col;
+
+      if (cell.type === 'machine') {
+        // 機械セル（spec §4: 機械アイコン ⛏採掘機、🔥炉、⚙組立機）
+        cellEl.className = 'grid-cell machine';
+        const mt = MachineTypes[cell.machine.type];
+        cellEl.textContent = mt.icon;
+        cellEl.title = mt.label;
+
+      } else if (cell.type === 'belt') {
+        const belt = cell.belt;
+
+        // 作業1: 仮置きと確定で CSS クラスを分ける
+        if (cell.tentative) {
+          cellEl.className = 'grid-cell belt-tentative';
+          cellEl.title = 'クリックで回転 / 右クリック or ダブルクリックで手札に戻す';
+        } else {
+          cellEl.className = 'grid-cell belt';
+          cellEl.title = `${BELT_SHAPE_LABELS[belt.shape]}（確定済み）`;
+        }
+
+        // Step 2: 有効経路ハイライト
+        if (state.activeRouteCells.has(`${row},${col}`)) {
+          cellEl.classList.add('route-active');
+        }
+
+        // 入出力方向キー（入力=青、出力=緑）
+        appendBeltArrows(belt, cellEl);
+
+        // エンハンスバッジ（spec §4: エンハンスカラー — +1は青、×2は橙）
+        if (belt.enhance) {
+          const badge = document.createElement('span');
+          badge.className = 'enhance-badge ' + (belt.enhance === '+1' ? 'plus1' : 'x2');
+          badge.textContent = belt.enhance;
+          cellEl.appendChild(badge);
+        }
+
+      } else {
+        // 空セル
+        cellEl.className = 'grid-cell';
+        cellEl.textContent = '';
+      }
+
+      gridEl.appendChild(cellEl);
+    }
+  }
+}
+
+/**
+ * 在庫パネル更新（spec §4 在庫パネル）
+ * @param {Object} state
+ */
+function renderInventory(state) {
+  document.getElementById('inv-iron-ore').textContent    = state.inventory.iron_ore;
+  document.getElementById('inv-iron-ingot').textContent  = state.inventory.iron_ingot;
+  document.getElementById('inv-iron-plate').textContent  = state.inventory.iron_plate;
+}
+
+/**
+ * 機械購入パネルの在庫チェックとdisabled制御（Step 3）
+ * 在庫が足りない場合はdisabled。設置待ち中は該当ボタンをpendingスタイルに。
+ * @param {Object} state
+ */
+function renderMachinePanel(state) {
+  const { inventory, pendingMachine } = state;
+
+  // 炉: 鉄鉱石×2
+  const btnFurnace = document.getElementById('buy-furnace');
+  if (btnFurnace) {
+    const canAfford = inventory.iron_ore >= PARAMS.FURNACE_COST.iron_ore;
+    btnFurnace.disabled = !canAfford;
+    btnFurnace.classList.toggle('pending', pendingMachine === 'furnace');
+  }
+
+  // 組立機: 鉄インゴット×3
+  const btnAssembler = document.getElementById('buy-assembler');
+  if (btnAssembler) {
+    const canAfford = inventory.iron_ingot >= PARAMS.ASSEMBLER_COST.iron_ingot;
+    btnAssembler.disabled = !canAfford;
+    btnAssembler.classList.toggle('pending', pendingMachine === 'assembler');
+  }
+
+  // 採掘機（2台目〜）: 鉄鉱石×2
+  const btnMiner = document.getElementById('buy-miner');
+  if (btnMiner) {
+    const canAfford = inventory.iron_ore >= PARAMS.MINER_EXTRA_COST.iron_ore;
+    btnMiner.disabled = !canAfford;
+    btnMiner.classList.toggle('pending', pendingMachine === 'miner');
+  }
+
+  // 設置待ちラベル
+  const pendingLabel = document.getElementById('machine-pending-label');
+  if (pendingLabel) {
+    if (pendingMachine) {
+      const mt = MachineTypes[pendingMachine];
+      pendingLabel.textContent = `${mt.icon} ${mt.label} — 配置先を選択`;
+      pendingLabel.style.display = 'block';
+    } else {
+      pendingLabel.style.display = 'none';
+    }
+  }
+}
+
+/**
+ * 手札エリア描画（spec §4 手札エリア: カード上部に形状アイコン、下部にエンハンス表示）
+ * @param {Object} state
+ */
+function renderHand(state) {
+  const handEl = document.getElementById('hand-cards');
+  handEl.innerHTML = '';
+
+  state.hand.forEach((card, idx) => {
+    const cardEl = document.createElement('div');
+    cardEl.className = 'hand-card';
+    cardEl.dataset.idx = idx;
+    cardEl.dataset.cardId = card.id;
+
+    // 選択状態（Step 1で機能実装）
+    if (state.selectedCard && state.selectedCard.id === card.id) {
+      cardEl.classList.add('selected');
+    }
+
+    // 回転インジケーター（Step 1で機能実装）
+    if (card.rotation !== 0) {
+      const rotEl = document.createElement('span');
+      rotEl.className = 'card-rotation';
+      rotEl.textContent = `${card.rotation}°`;
+      cardEl.appendChild(rotEl);
+    }
+
+    // 入出力方向キー（入力=青、出力=緑）
+    appendBeltArrows(card, cardEl);
+
+    // カード中部: 形状ラベル
+    const labelEl = document.createElement('span');
+    labelEl.className = 'card-shape-label';
+    labelEl.textContent = BELT_SHAPE_LABELS[card.shape] || '';
+    cardEl.appendChild(labelEl);
+
+    // カード下部: エンハンス（spec §4: エンハンス表示）
+    const enhEl = document.createElement('span');
+    if (card.enhance === '+1') {
+      enhEl.className = 'card-enhance plus1';
+      enhEl.textContent = '+1';
+    } else if (card.enhance === 'x2') {
+      enhEl.className = 'card-enhance x2';
+      enhEl.textContent = '×2';
+    } else {
+      enhEl.className = 'card-enhance none';
+      enhEl.textContent = '—';
+    }
+    cardEl.appendChild(enhEl);
+
+    handEl.appendChild(cardEl);
+  });
+}
+
+/**
+ * 全体を再描画する
+ * @param {Object} state
+ */
+function render(state) {
+  renderHeader(state);
+  renderGrid(state);
+  renderInventory(state);
+  renderMachinePanel(state);
+  renderHand(state);
+}
+
+/* =====================================================
+ * イベントバインド
+ * ===================================================== */
+
+/**
+ * イベントリスナーを設定する
+ * @param {Object} state
+ */
+function bindEvents(state) {
+
+  // ===== 機械購入ボタン（Step 3: 購入クリック → 設置待ち状態に移行）=====
+  /**
+   * 機械購入ボタンの共通ハンドラ
+   * @param {string} machineType - 'furnace' | 'assembler' | 'miner'
+   * @param {Object} cost - { itemKey: amount }
+   */
+  function handleMachineBuy(machineType, cost) {
+    if (state.phase !== 'playing') return;
+
+    // 在庫チェック
+    for (const [item, amount] of Object.entries(cost)) {
+      if (state.inventory[item] < amount) {
+        console.log(`[Step 3] 在庫不足: ${item} 必要=${amount} 現在=${state.inventory[item]}`);
+        return;
+      }
+    }
+
+    // 同じボタンを再クリックでキャンセル
+    if (state.pendingMachine === machineType) {
+      state.pendingMachine = null;
+      console.log(`[Step 3] 設置待ちキャンセル: ${machineType}`);
+    } else {
+      state.pendingMachine = machineType;
+      console.log(`[Step 3] 設置待ち開始: ${machineType}`);
+    }
+
+    renderMachinePanel(state);
+  }
+
+  document.getElementById('buy-furnace').addEventListener('click', () => {
+    handleMachineBuy('furnace', PARAMS.FURNACE_COST);
+  });
+
+  document.getElementById('buy-assembler').addEventListener('click', () => {
+    handleMachineBuy('assembler', PARAMS.ASSEMBLER_COST);
+  });
+
+  document.getElementById('buy-miner').addEventListener('click', () => {
+    handleMachineBuy('miner', PARAMS.MINER_EXTRA_COST);
+  });
+
+  // ===== ターン終了ボタン（Step 2実装）=====
+  document.getElementById('end-turn-btn').addEventListener('click', () => {
+    if (state.phase !== 'playing') return;
+
+    console.log(`[Step 2] ターン終了 T=${state.currentTurn}`);
+
+    // 1. 仮置きベルトを確定
+    confirmTentativeBelts(state);
+    console.log('[Step 2] 仮置きベルトを確定');
+
+    // 2. 経路追跡 → 生産計算 → 在庫加算
+    const { inventoryDelta, activeRouteCells } = runProduction(state);
+    state.activeRouteCells = activeRouteCells;
+
+    console.log('[Step 2] 生産結果:', inventoryDelta);
+    state.inventory.iron_ore   += inventoryDelta.iron_ore;
+    state.inventory.iron_ingot += inventoryDelta.iron_ingot;
+    state.inventory.iron_plate += inventoryDelta.iron_plate;
+
+    // 3. ターンカウンター更新
+    state.currentTurn += 1;
+
+    // 4. 手札全捨て + 再ドロー
+    drawHand(state);
+    state.selectedCard = null;
+    state.pendingMachine = null;  // Step 3: 設置待ち状態をリセット
+
+    console.log(`[Step 2] T=${state.currentTurn} 在庫:`, { ...state.inventory });
+
+    // 5. 再描画
+    render(state);
+  });
+
+  // ===== 手札カードのクリック（Step 1: 選択 / 選択中を再クリックで回転）=====
+  document.getElementById('hand-cards').addEventListener('click', (e) => {
+    const cardEl = e.target.closest('.hand-card');
+    if (!cardEl) return;
+
+    const cardId = cardEl.dataset.cardId;
+    const card = state.hand.find(c => c.id === cardId);
+    if (!card) return;
+
+    if (state.selectedCard && state.selectedCard.id === cardId) {
+      // 選択中カードを再クリック → 90度回転（時計回り）
+      card.rotation = (card.rotation + 90) % 360;
+      console.log(`[Step 1] 回転: ${card.shape} → ${card.rotation}°`);
+    } else {
+      // 別のカードをクリック → 選択
+      state.selectedCard = card;
+      console.log(`[Step 1] 選択: ${card.shape} id=${card.id}`);
+    }
+
+    renderHand(state);
+  });
+
+  // ===== グリッドセルのクリック =====
+  document.getElementById('grid').addEventListener('click', (e) => {
+    const cellEl = e.target.closest('.grid-cell');
+    if (!cellEl) return;
+
+    const row = parseInt(cellEl.dataset.row, 10);
+    const col = parseInt(cellEl.dataset.col, 10);
+    const cell = state.grid[row][col];
+
+    // ===== Step 3: 設置待ち機械がある場合 → 機械を配置 =====
+    if (state.pendingMachine) {
+      // 空セルのみ配置可能（ベルトセル・機械セルは不可）
+      if (cell.type !== 'empty') {
+        console.log('[Step 3] 空セル以外には機械を配置できない');
+        return;
+      }
+
+      const machineType = state.pendingMachine;
+      const cost = MachineTypes[machineType].cost;
+
+      // 念のため在庫チェック（購入ボタン側でも弾いているが二重チェック）
+      for (const [item, amount] of Object.entries(cost)) {
+        if (state.inventory[item] < amount) {
+          console.log('[Step 3] 在庫不足');
+          return;
+        }
+      }
+
+      // 在庫消費
+      for (const [item, amount] of Object.entries(cost)) {
+        state.inventory[item] -= amount;
+      }
+
+      // 機械インスタンスを生成して配置
+      const machine = createMachineInstance(machineType, row, col);
+      cell.type = 'machine';
+      cell.machine = machine;
+
+      // 設置待ち解除
+      state.pendingMachine = null;
+
+      console.log(`[Step 3] 機械配置: ${machineType} @ (${row},${col})`);
+      render(state);
+      return;
+    }
+
+    // ===== 作業1: 仮置きベルトをクリック → 90度回転 =====
+    if (cell.type === 'belt' && cell.tentative) {
+      // 確定済みは回転不可（仮置きのみ）
+      cell.belt.rotation = (cell.belt.rotation + 90) % 360;
+      console.log(`[作業1] 仮置きベルト回転 (${row},${col}) → ${cell.belt.rotation}°`);
+      render(state);
+      return;
+    }
+
+    // 選択中カードがなければ何もしない
+    if (!state.selectedCard) return;
+
+    // 機械セルは配置不可（spec §4）
+    if (cell.type === 'machine') {
+      console.log('[Step 1] 機械セルには配置不可');
+      return;
+    }
+
+    // 確定済みベルトセルは配置不可
+    if (cell.type === 'belt' && !cell.tentative) {
+      console.log('[Step 1] 確定済みベルトセルには配置不可');
+      return;
+    }
+
+    // 仮置き済みセルには重ね置き不可（選択中カードあり時）
+    if (cell.type === 'belt' && cell.tentative) {
+      console.log('[Step 1] 仮置き済みセルには重ね置き不可');
+      return;
+    }
+
+    // ===== 空セル → カードを仮置き =====
+    const card = state.selectedCard;
+    cell.type = 'belt';
+    cell.belt = {
+      id:       card.id,
+      shape:    card.shape,
+      rotation: card.rotation,
+      enhance:  card.enhance,
+    };
+    cell.tentative = true;  // 作業1: 仮置き状態
+
+    // 手札からカードを除去
+    state.hand = state.hand.filter(c => c.id !== card.id);
+    state.selectedCard = null;
+
+    console.log(`[作業1] 仮置き: ${card.shape} rot=${card.rotation}° @ (${row},${col})`);
+
+    render(state);
+  });
+
+  // ===== グリッドセルの右クリック: 仮置きベルトを手札に戻す（作業1）=====
+  document.getElementById('grid').addEventListener('contextmenu', (e) => {
+    e.preventDefault();  // ブラウザのコンテキストメニューを抑制
+
+    const cellEl = e.target.closest('.grid-cell');
+    if (!cellEl) return;
+
+    const row = parseInt(cellEl.dataset.row, 10);
+    const col = parseInt(cellEl.dataset.col, 10);
+    const cell = state.grid[row][col];
+
+    if (cell.type === 'belt' && cell.tentative) {
+      // 手札に戻す
+      const returnedCard = createBeltCard(cell.belt.shape, cell.belt.enhance);
+      returnedCard.rotation = cell.belt.rotation;
+      state.hand.push(returnedCard);
+
+      cell.type = 'empty';
+      cell.belt = null;
+      cell.tentative = false;
+      state.selectedCard = null;
+
+      console.log(`[作業1] 右クリック: 仮置きベルト (${row},${col}) を手札に戻した`);
+      render(state);
+    }
+  });
+
+  // ===== グリッドセルのダブルクリック: 仮置きベルトを手札に戻す（作業1）=====
+  document.getElementById('grid').addEventListener('dblclick', (e) => {
+    const cellEl = e.target.closest('.grid-cell');
+    if (!cellEl) return;
+
+    const row = parseInt(cellEl.dataset.row, 10);
+    const col = parseInt(cellEl.dataset.col, 10);
+    const cell = state.grid[row][col];
+
+    if (cell.type === 'belt' && cell.tentative) {
+      // 手札に戻す
+      const returnedCard = createBeltCard(cell.belt.shape, cell.belt.enhance);
+      returnedCard.rotation = cell.belt.rotation;
+      state.hand.push(returnedCard);
+
+      cell.type = 'empty';
+      cell.belt = null;
+      cell.tentative = false;
+      state.selectedCard = null;
+
+      console.log(`[作業1] ダブルクリック: 仮置きベルト (${row},${col}) を手札に戻した`);
+      render(state);
+    }
+  });
+}
+
+/* =====================================================
+ * エントリーポイント
+ * ===================================================== */
+
+// GameState 初期化 → 描画 → イベントバインド
+const gameState = createGameState();
+render(gameState);
+bindEvents(gameState);
+
+// デバッグ用：コンソールで state を確認できるように
+window.__gameState = gameState;
+console.log('[Init] 初期化完了。デッキ枚数:', gameState.deck.length, '手札枚数:', gameState.hand.length);
+console.log('[Init] 採掘機配置:', PARAMS.MINER_POSITION);
+console.log('[Init] 操作:');
+console.log('  手札クリック → 選択');
+console.log('  選択中に再クリック → 回転');
+console.log('  グリッドクリック → 仮置き（半透明・点線枠）');
+console.log('  仮置きセルをクリック → 90度回転');
+console.log('  仮置きセルを右クリック/ダブルクリック → 手札に戻す');
+console.log('  機械購入ボタン → 設置待ち → グリッド空セルをクリックで配置');
+console.log('  ターン終了ボタン → 仮置き確定 → 生産計算 → 在庫加算 → 次ターン');
+</script>
+</body>
+</html>

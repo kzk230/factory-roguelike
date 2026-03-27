@@ -582,9 +582,9 @@
   /* 商品エリア */
   #shop-items {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 14px;
-    max-width: 600px;
+    max-width: 740px;
     width: 100%;
   }
 
@@ -651,11 +651,93 @@
     border-color: #66dd66;
   }
 
-  /* レスポンシブ対応: 商品4列 → 2列 */
-  @media (max-width: 480px) {
+  /* レスポンシブ対応: 商品5列 → 2列 */
+  @media (max-width: 600px) {
     #shop-items {
       grid-template-columns: repeat(2, 1fr);
     }
+  }
+
+  /* ===== レリックパネル ===== */
+  .relic-item {
+    padding: 4px 0;
+    font-size: 12px;
+    color: #cc99ff;
+    cursor: default;
+    position: relative;
+  }
+
+  .relic-item + .relic-item {
+    border-top: 1px solid #2a1a4a;
+  }
+
+  .relic-none {
+    font-size: 11px;
+    color: #554466;
+  }
+
+  /* ツールチップ */
+  .relic-item .relic-tooltip {
+    display: none;
+    position: absolute;
+    left: 100%;
+    top: 0;
+    margin-left: 6px;
+    background: #1a0a2e;
+    border: 1px solid #7a4aaf;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 11px;
+    color: #ccaaee;
+    width: 180px;
+    line-height: 1.5;
+    z-index: 200;
+    white-space: normal;
+    pointer-events: none;
+  }
+
+  .relic-item:hover .relic-tooltip {
+    display: block;
+  }
+
+  /* ===== ショップ: 実レリックカード ===== */
+  .shop-card-desc {
+    font-size: 11px;
+    color: #9977aa;
+    text-align: center;
+    line-height: 1.45;
+    flex: 1;
+  }
+
+  .shop-card-buy-btn.buyable {
+    background: #2a1a4a;
+    border: 1px solid #9a6acf;
+    border-radius: 6px;
+    color: #cc99ff;
+    font-size: 12px;
+    padding: 5px 14px;
+    cursor: pointer;
+    margin-top: auto;
+    transition: background 0.15s, border-color 0.15s;
+  }
+
+  .shop-card-buy-btn.buyable:hover:not(:disabled) {
+    background: #3a2a5a;
+    border-color: #bb88ff;
+  }
+
+  .shop-card-buy-btn.buyable:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .shop-card.owned {
+    border-color: #3a5a3a;
+    background: #0d1a0d;
+  }
+
+  .shop-card.owned .shop-card-name {
+    color: #77aa77;
   }
 
   </style>
@@ -677,30 +759,7 @@
     <div id="shop-currency-display">コイン: <span id="shop-coin-count">0</span></div>
   </div>
   <div id="shop-items">
-    <div class="shop-card">
-      <div class="shop-card-name">???</div>
-      <div class="shop-card-icon">?</div>
-      <div class="shop-card-cost">Coming Soon</div>
-      <button class="shop-card-buy-btn" disabled>購入</button>
-    </div>
-    <div class="shop-card">
-      <div class="shop-card-name">???</div>
-      <div class="shop-card-icon">?</div>
-      <div class="shop-card-cost">Coming Soon</div>
-      <button class="shop-card-buy-btn" disabled>購入</button>
-    </div>
-    <div class="shop-card">
-      <div class="shop-card-name">???</div>
-      <div class="shop-card-icon">?</div>
-      <div class="shop-card-cost">Coming Soon</div>
-      <button class="shop-card-buy-btn" disabled>購入</button>
-    </div>
-    <div class="shop-card">
-      <div class="shop-card-name">???</div>
-      <div class="shop-card-icon">?</div>
-      <div class="shop-card-cost">Coming Soon</div>
-      <button class="shop-card-buy-btn" disabled>購入</button>
-    </div>
+    <!-- JS側でrenderShopItems()が動的生成する -->
   </div>
   <button id="shop-depart-btn">出発</button>
 </div>
@@ -757,6 +816,12 @@
       </div>
     </div>
 
+    <!-- レリックパネル -->
+    <div class="panel-block" id="relic-panel">
+      <div class="panel-title">レリック</div>
+      <div id="relic-list"><span class="relic-none">なし</span></div>
+    </div>
+
     <!-- 機械設置パネル（Step 3: 機能実装済み） -->
     <div class="panel-block" id="machine-panel">
       <div class="panel-title">機械購入</div>
@@ -796,7 +861,7 @@
 <script>
 /**
  * @file prototype.html (inline script)
- * @version 0.6.0 — グリッド購入機能実装
+ * @version 0.9.1 — レリック⑤自由主義 実装
  * @description 工業自動化ローグライク Webプロトタイプ
  *              作業1: 仮置きベルトをクリックで90度回転。右クリック/ダブルクリックで手札に戻す。
  *              Step 3: 炉・組立機・2台目採掘機の購入と設置。レシピ処理は既存のrunProductionで対応。
@@ -804,6 +869,19 @@
  *              v0.5.0: ステージ制（3ステージ）・ゲームオーバー・ゲームクリア実装。
  *                      クロージャ問題対処：イベントハンドラはwindow.__gameStateを参照。
  *              v0.6.0: グリッド購入機能。裏10×10、初期4×5有効。鉄鉱石で1マスずつ購入拡張。
+ *              v0.7.0: 十字型ベルト(cross)追加。初期デッキからtee_x2削除→cross_normal追加。
+ *                      visitedループ検出を{row,col,dir}に変更（cross2経路対応）。
+ *                      ステージクリア/ゲームクリア時に目標数分の在庫を徴収。
+ *              v0.8.0: レリックシステム基盤実装。RELICS定数定義（5種）。
+ *                      state.relics追加（リトライ時リセット、ステージ間保持）。
+ *                      ショップ購入ロジック実装（全5種表示・コイン消費・保有済み表示）。
+ *                      サイドパネルにレリック欄追加（hover tooltipで効果表示）。
+ *                      ④資本主義: drawHand時にHAND_SIZE+1枚ドロー。
+ *                      calcProduction/aggregateInputsにstate引数追加（拡張準備）。
+ *              v0.9.0: ①ストレート: 直線3連続通過で×2（再発動可能）。
+ *                      ②カーブマニア: 連続カーブN回目に+N加算。非カーブ通過で効果停止。
+ *                      ③大量生産: 隣接同種機械の数だけ産出量に加算（採掘機・炉・組立機）。
+ *                      countAdjacentSameMachine()ユーティリティ追加。
  */
 
 /* =====================================================
@@ -828,14 +906,14 @@ const PARAMS = {
 
   // === ステージ定義（goalAmountは規定T終了時点の在庫で判定）===
   STAGES: [
-    { stage: 1, goalItem: 'iron_plate', goalAmount: 125, maxTurns: 8 },
-    { stage: 2, goalItem: 'iron_plate', goalAmount: 200, maxTurns: 8 },
-    { stage: 3, goalItem: 'iron_plate', goalAmount: 250, maxTurns: 8 },
+    { stage: 1, goalItem: 'iron_plate', goalAmount:  60, maxTurns: 8 },
+    { stage: 2, goalItem: 'iron_plate', goalAmount:  90, maxTurns: 8 },
+    { stage: 3, goalItem: 'iron_plate', goalAmount: 120, maxTurns: 8 },
   ],
 
   // === 勝敗条件（後方互換のために残す。実際はSTAGES[0]の値を使用）===
   GOAL_ITEM: 'iron_plate',
-  GOAL_AMOUNT: 125,     // STAGES[0].goalAmount と合わせる
+  GOAL_AMOUNT: 60,      // STAGES[0].goalAmount と合わせる
   MAX_TURNS: 8,         // 制限ターン数
 
   // === 手札 ===
@@ -850,7 +928,7 @@ const PARAMS = {
     curve_left_normal:  4,  // ノーマル左カーブ
     curve_left_plus1:   1,  // +1付き左カーブ
     tee_normal:         1,  // ノーマルT字
-    tee_x2:             1,  // ×2付きT字
+    cross_normal:       1,  // 十字型（ノーマル）
   },
 
   // === 機械コスト ===
@@ -859,7 +937,48 @@ const PARAMS = {
   MINER_EXTRA_COST: { iron_ore: 2 }, // 2台目以降の採掘機購入コスト
 
   // === 採掘機初期配置（spec §1-3）===
-  MINER_POSITION: { row: 0, col: 0 },  // 1台目は固定
+  MINER_POSITION: { row: 2, col: 3 },  // 1台目は固定（中央配置の左上角）
+};
+
+/* =====================================================
+ * § レリック定義マスター
+ * ===================================================== */
+const RELICS = {
+  straight: {
+    id: 'straight',
+    name: 'ストレート',
+    icon: '➡',
+    description: '直線のベルトコンベアを3連続で通った際に、×2の倍率を得る',
+    cost: 3,
+  },
+  curve_mania: {
+    id: 'curve_mania',
+    name: 'カーブマニア',
+    icon: '↱',
+    description: 'カーブをする度に連続カーブした回数分の+を得る。そのT中、カーブ以外のベルトコンベアを通った場合は効果を発動しない',
+    cost: 3,
+  },
+  mass_production: {
+    id: 'mass_production',
+    name: '大量生産',
+    icon: '🏭',
+    description: '隣接グリッドに同施設がある場合、その数だけ生産量をUPさせる',
+    cost: 4,
+  },
+  capitalism: {
+    id: 'capitalism',
+    name: '資本主義',
+    icon: '💰',
+    description: '常に手札が+1',
+    cost: 2,
+  },
+  liberalism: {
+    id: 'liberalism',
+    name: '自由主義',
+    icon: '🗽',
+    description: '初期グリッド以外のグリッドを通る度に+1',
+    cost: 3,
+  },
 };
 
 /* =====================================================
@@ -912,7 +1031,7 @@ const MachineTypes = {
 
 /** カードキーを (shape, enhance) に分解する */
 function parseCardKey(key) {
-  // key例: 'straight_normal', 'curve_right_x2', 'tee_plus1'
+  // key例: 'straight_normal', 'curve_right_x2', 'tee_plus1', 'cross_normal'
   if (key.startsWith('straight')) {
     return { shape: 'straight', enhance: key.includes('x2') ? 'x2' : null };
   }
@@ -925,6 +1044,9 @@ function parseCardKey(key) {
   if (key.startsWith('tee')) {
     return { shape: 'tee', enhance: key.includes('x2') ? 'x2' : null };
   }
+  if (key.startsWith('cross')) {
+    return { shape: 'cross', enhance: null };
+  }
   return { shape: 'straight', enhance: null };
 }
 
@@ -934,6 +1056,7 @@ const BELT_ICONS = {
   curve_right: '↱',
   curve_left:  '↰',
   tee:         '⊤',
+  cross:       '＋',
 };
 
 /** ベルトの形状ラベル（短縮） */
@@ -942,6 +1065,7 @@ const BELT_SHAPE_LABELS = {
   curve_right: '右カーブ',
   curve_left:  '左カーブ',
   tee:         'T字',
+  cross:       '十字',
 };
 
 /* =====================================================
@@ -968,12 +1092,15 @@ function createCell(enabled = true) {
 
 /**
  * グリッド全体（GRID_ROWS × GRID_COLS の10×10）を生成する
- * 初期有効範囲: row 0〜(INITIAL_ENABLED_ROWS-1), col 0〜(INITIAL_ENABLED_COLS-1)
+ * 初期有効範囲: 10×10グリッドの中央に4×5を配置
  */
 function createGrid() {
+  const startRow = Math.floor((PARAMS.GRID_ROWS - PARAMS.INITIAL_ENABLED_ROWS) / 2);
+  const startCol = Math.floor((PARAMS.GRID_COLS - PARAMS.INITIAL_ENABLED_COLS) / 2);
   return Array.from({ length: PARAMS.GRID_ROWS }, (_, row) =>
     Array.from({ length: PARAMS.GRID_COLS }, (_, col) => {
-      const enabled = row < PARAMS.INITIAL_ENABLED_ROWS && col < PARAMS.INITIAL_ENABLED_COLS;
+      const enabled = row >= startRow && row < startRow + PARAMS.INITIAL_ENABLED_ROWS
+                   && col >= startCol && col < startCol + PARAMS.INITIAL_ENABLED_COLS;
       return createCell(enabled);
     })
   );
@@ -1062,6 +1189,9 @@ function createGameState(stageIndex = 0) {
 
     // グリッド拡張配置モード中フラグ
     pendingGridExpansion: false,
+
+    // 保有レリックのIDリスト（ステージ間では保持、リトライ時はcreateGameStateで初期化される）
+    relics: [],
   };
 
   // デッキ初期化（spec §7 デッキ構成17枚）
@@ -1129,8 +1259,12 @@ function drawHand(state) {
   state.discardPile.push(...state.hand);
   state.hand = [];
 
-  // 2. HAND_SIZE 枚ドローする
-  for (let i = 0; i < PARAMS.HAND_SIZE; i++) {
+  // 2. HAND_SIZE 枚ドローする（④資本主義: 保有時は+1枚）
+  const drawCount = PARAMS.HAND_SIZE + (state.relics && state.relics.includes('capitalism') ? 1 : 0);
+  if (state.relics && state.relics.includes('capitalism')) {
+    console.log('[Relic] 資本主義: ドロー枚数 +1 →', drawCount);
+  }
+  for (let i = 0; i < drawCount; i++) {
     // デッキが空になったら捨て札をシャッフルしてデッキに補充
     if (state.deck.length === 0) {
       if (state.discardPile.length === 0) break; // 捨て札も空 = ドロー不可
@@ -1225,6 +1359,12 @@ function getBeltOutDir2(belt) {
  */
 function resolveOutDirs(belt, incomingDir) {
   const entryDir = OPPOSITE[incomingDir]; // 入ってきた側の方位
+
+  // 十字：4辺全てから入力を受け付け、入ってきた方向にそのまま直進して出る（2経路が交差・干渉なし）
+  if (belt.shape === 'cross') {
+    console.log(`[DEBUG] resolveOutDirs: cross | incomingDir=${incomingDir} → 直進して出る`);
+    return [incomingDir];
+  }
 
   // T字：3辺のいずれかから入力を受け付け、残り2辺を出力として返す（自動判定）
   if (belt.shape === 'tee') {
@@ -1324,9 +1464,9 @@ function traceFrom(grid, row, col, dir, visited, startMachine, belts) {
     return [];
   }
 
-  // ループ検出
-  if (visited.some(v => v.row === nextRow && v.col === nextCol)) {
-    console.log(`[DEBUG] traceFrom: ループ検出 → スキップ`);
+  // ループ検出（crossセルは2経路が同一座標を通るため dir も含めて判定する）
+  if (visited.some(v => v.row === nextRow && v.col === nextCol && v.dir === dir)) {
+    console.log(`[DEBUG] traceFrom: ループ検出 (${nextRow},${nextCol}) dir=${dir} → スキップ`);
     return [];
   }
 
@@ -1367,7 +1507,7 @@ function traceFrom(grid, row, col, dir, visited, startMachine, belts) {
     for (const outDir of outDirs) {
       const found = traceFrom(
         grid, nextRow, nextCol, outDir,
-        [...visited, { row: nextRow, col: nextCol }],
+        [...visited, { row: nextRow, col: nextCol, dir: outDir }],
         startMachine,
         [...belts, nextCell.belt]
       );
@@ -1417,7 +1557,7 @@ function traceRoutes(grid, filterType = null) {
           if (foundMinerRoute) break;
           const found = traceFrom(
             grid, row, col, startDir,
-            [{ row, col }],
+            [{ row, col, dir: null }],
             machine,
             []
           );
@@ -1456,14 +1596,68 @@ function traceRoutes(grid, filterType = null) {
  * エンハンスは上流から下流へ逐次適用。
  * @param {Object} route
  * @param {number} startAmount - 起点機械の産出量（または前段からの入力量）
+ * @param {Object} [state] - GameState（レリック参照用。省略可）
  * @returns {number}
  */
-function calcProduction(route, startAmount) {
+function calcProduction(route, startAmount, state) {
   let amount = startAmount;
 
+  // ①ストレート用カウンタ
+  let straightCount = 0;
+  // ②カーブマニア用カウンタ・デッドフラグ
+  let curveCount = 0;
+  let curveDead = false;
+
   for (const belt of route.belts) {
+    // エンハンス適用（既存）
     if (belt.enhance === '+1') amount += 1;
     if (belt.enhance === 'x2') amount *= 2;
+
+    // ① ストレート: 直線3連続で×2
+    if (state && state.relics && state.relics.includes('straight')) {
+      if (belt.shape === 'straight') {
+        straightCount++;
+        if (straightCount === 3) {
+          amount *= 2;
+          console.log(`[RELIC] ストレート発動！ 直線3連続 → ×2 amount=${amount}`);
+          straightCount = 0;  // リセット（再発動可能）
+        }
+      } else {
+        straightCount = 0;
+      }
+    }
+
+    // ② カーブマニア: 連続カーブ回数分の加算
+    if (state && state.relics && state.relics.includes('curve_mania')) {
+      if (!curveDead) {
+        if (belt.shape === 'curve_right' || belt.shape === 'curve_left') {
+          curveCount++;
+          amount += curveCount;
+          console.log(`[RELIC] カーブマニア: 連続カーブ ${curveCount}回目 → +${curveCount} amount=${amount}`);
+        } else {
+          curveDead = true;
+          console.log(`[RELIC] カーブマニア: 非カーブ通過 → 効果停止`);
+        }
+      }
+    }
+
+    // ⑤ 自由主義: 初期グリッド外のセルを通る度に +1
+    if (state && state.relics && state.relics.includes('liberalism')) {
+      const beltIndex = route.belts.indexOf(belt);
+      if (beltIndex !== -1 && route.cells[beltIndex + 1]) {
+        const cellCoord = route.cells[beltIndex + 1];
+        const initStartRow = Math.floor((PARAMS.GRID_ROWS - PARAMS.INITIAL_ENABLED_ROWS) / 2);
+        const initStartCol = Math.floor((PARAMS.GRID_COLS - PARAMS.INITIAL_ENABLED_COLS) / 2);
+        const isOutsideInitial = cellCoord.row < initStartRow
+                              || cellCoord.row >= initStartRow + PARAMS.INITIAL_ENABLED_ROWS
+                              || cellCoord.col < initStartCol
+                              || cellCoord.col >= initStartCol + PARAMS.INITIAL_ENABLED_COLS;
+        if (isOutsideInitial) {
+          amount += 1;
+          console.log(`[RELIC] 自由主義: セル(${cellCoord.row},${cellCoord.col})は初期グリッド外 → +1 amount=${amount}`);
+        }
+      }
+    }
   }
 
   return amount;
@@ -1473,19 +1667,42 @@ function calcProduction(route, startAmount) {
  * 同じ機械を終点とする複数経路の生産量を合算する（spec §3）
  * @param {Object[]} routes
  * @param {Map<Object, number>} machineOutputMap - 起点機械インスタンス → 産出量
+ * @param {Object} [state] - GameState（レリック参照用。省略可）
  * @returns {Map<Object, number>} 終点機械インスタンス → 合計入力量
  */
-function aggregateInputs(routes, machineOutputMap) {
+function aggregateInputs(routes, machineOutputMap, state) {
   const inputMap = new Map();
 
   for (const route of routes) {
     const startAmount = machineOutputMap.get(route.startMachine) || 0;
-    const production = calcProduction(route, startAmount);
+    const production = calcProduction(route, startAmount, state);
     const current = inputMap.get(route.endMachine) || 0;
     inputMap.set(route.endMachine, current + production);
   }
 
   return inputMap;
+}
+
+/**
+ * 4近傍に同種機械がいくつあるかカウントする（③大量生産用）
+ * @param {Array[][]} grid
+ * @param {number} row
+ * @param {number} col
+ * @param {string} machineType - 比較する機械タイプ
+ * @returns {number} 隣接同種機械の数
+ */
+function countAdjacentSameMachine(grid, row, col, machineType) {
+  let count = 0;
+  for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const nr = row + dr;
+    const nc = col + dc;
+    if (nr < 0 || nr >= PARAMS.GRID_ROWS || nc < 0 || nc >= PARAMS.GRID_COLS) continue;
+    const cell = grid[nr][nc];
+    if (cell.type === 'machine' && cell.machine.type === machineType) {
+      count++;
+    }
+  }
+  return count;
 }
 
 /**
@@ -1513,8 +1730,17 @@ function runProduction(state) {
     for (let col = 0; col < PARAMS.GRID_COLS; col++) {
       const cell = grid[row][col];
       if (cell.type === 'machine' && cell.machine.type === 'miner') {
-        machineOutputMap.set(cell.machine, MachineTypes.miner.outputRate);
-        console.log(`[DEBUG] STEP A: 採掘機 (${row},${col}) outputRate=${MachineTypes.miner.outputRate}`);
+        let outputAmount = MachineTypes.miner.outputRate;
+        // ③ 大量生産: 隣接同種機械の数だけ産出量に加算
+        if (state.relics && state.relics.includes('mass_production')) {
+          const adjacent = countAdjacentSameMachine(grid, row, col, 'miner');
+          if (adjacent > 0) {
+            outputAmount += adjacent;
+            console.log(`[RELIC] 大量生産: 採掘機(${row},${col}) 隣接同種=${adjacent} → +${adjacent}`);
+          }
+        }
+        machineOutputMap.set(cell.machine, outputAmount);
+        console.log(`[DEBUG] STEP A: 採掘機 (${row},${col}) outputRate=${outputAmount}`);
       }
     }
   }
@@ -1533,7 +1759,7 @@ function runProduction(state) {
   }
 
   // 終点別に入力量を合算
-  const furnaceInputMap = aggregateInputs(minerRoutes, machineOutputMap);
+  const furnaceInputMap = aggregateInputs(minerRoutes, machineOutputMap, state);
   console.log(`[DEBUG] STEP B: furnaceInputMap サイズ=${furnaceInputMap.size}`);
   for (const [machine, amount] of furnaceInputMap.entries()) {
     console.log(`[DEBUG] STEP B: furnaceInputMap key=${machine ? `(${machine.row},${machine.col}) type=${machine.type}` : 'null'} amount=${amount}`);
@@ -1544,7 +1770,7 @@ function runProduction(state) {
   console.log(`[DEBUG] STEP B: invRoutes（インベントリ直接）数=${invRoutes.length}`);
   for (const route of invRoutes) {
     const startAmount = machineOutputMap.get(route.startMachine) || 0;
-    const prod = calcProduction(route, startAmount);
+    const prod = calcProduction(route, startAmount, state);
     console.log(`[DEBUG] STEP B: 鉄鉱石→インベントリ +${prod}`);
     inventoryDelta.iron_ore += prod;
   }
@@ -1564,7 +1790,15 @@ function runProduction(state) {
   for (const [machine, inputAmount] of furnaceInputMap.entries()) {
     if (machine === null) continue;  // インベントリ受け口はスキップ
     if (machine.type !== 'furnace') continue;
-    const outputAmount = inputAmount * MachineTypes.furnace.conversionRate;
+    let outputAmount = inputAmount * MachineTypes.furnace.conversionRate;
+    // ③ 大量生産: 隣接同種機械の数だけ産出量に加算
+    if (state.relics && state.relics.includes('mass_production')) {
+      const adjacent = countAdjacentSameMachine(grid, machine.row, machine.col, 'furnace');
+      if (adjacent > 0) {
+        outputAmount += adjacent;
+        console.log(`[RELIC] 大量生産: 炉(${machine.row},${machine.col}) 隣接同種=${adjacent} → +${adjacent}`);
+      }
+    }
     machineOutputMap.set(machine, outputAmount);
     console.log(`[DEBUG] STEP C: 炉(${machine.row},${machine.col}) inputAmount=${inputAmount} → outputAmount=${outputAmount}`);
   }
@@ -1581,14 +1815,14 @@ function runProduction(state) {
     }
   }
 
-  const assemblerInputMap = aggregateInputs(furnaceRoutes, machineOutputMap);
+  const assemblerInputMap = aggregateInputs(furnaceRoutes, machineOutputMap, state);
 
   // インベントリ受け口ルートの鉄インゴットを在庫へ
   const ingotInvRoutes = furnaceRoutes.filter(r => r.endMachine === null);
   console.log(`[DEBUG] STEP D: ingotInvRoutes（インベントリ直接）数=${ingotInvRoutes.length}`);
   for (const route of ingotInvRoutes) {
     const startAmount = machineOutputMap.get(route.startMachine) || 0;
-    const prod = calcProduction(route, startAmount);
+    const prod = calcProduction(route, startAmount, state);
     console.log(`[DEBUG] STEP D: 鉄インゴット→インベントリ +${prod}`);
     inventoryDelta.iron_ingot += prod;
   }
@@ -1598,7 +1832,15 @@ function runProduction(state) {
   for (const [machine, inputAmount] of assemblerInputMap.entries()) {
     if (machine === null) continue;
     if (machine.type !== 'assembler') continue;
-    const outputAmount = inputAmount * MachineTypes.assembler.conversionRate;
+    let outputAmount = inputAmount * MachineTypes.assembler.conversionRate;
+    // ③ 大量生産: 隣接同種機械の数だけ産出量に加算
+    if (state.relics && state.relics.includes('mass_production')) {
+      const adjacent = countAdjacentSameMachine(grid, machine.row, machine.col, 'assembler');
+      if (adjacent > 0) {
+        outputAmount += adjacent;
+        console.log(`[RELIC] 大量生産: 組立機(${machine.row},${machine.col}) 隣接同種=${adjacent} → +${adjacent}`);
+      }
+    }
     machineOutputMap.set(machine, outputAmount);
     console.log(`[DEBUG] STEP E: 組立機(${machine.row},${machine.col}) inputAmount=${inputAmount} → outputAmount=${outputAmount}`);
   }
@@ -1614,7 +1856,7 @@ function runProduction(state) {
   }
 
   console.log(`[DEBUG] STEP F: assemblerRoutes 発見数=${assemblerRoutes.length}`);
-  const plateInvMap = aggregateInputs(assemblerRoutes, machineOutputMap);
+  const plateInvMap = aggregateInputs(assemblerRoutes, machineOutputMap, state);
 
   // インベントリ受け口ルートの鉄板を在庫へ
   for (const [machine, amount] of plateInvMap.entries()) {
@@ -1700,9 +1942,11 @@ const DIR_CHAR = { N: '▲', S: '▼', E: '▶', W: '◀' };
  */
 function appendBeltArrows(belt, containerEl) {
   // 全ベルト共通: 入出力兼用（シアン）で表示
-  // 直線・カーブは2ポート、T字は3ポート、いずれも自動判定方式のため区別なし
+  // 直線・カーブは2ポート、T字は3ポート、十字は4ポート、いずれも自動判定方式のため区別なし
   let allDirs;
-  if (belt.shape === 'tee') {
+  if (belt.shape === 'cross') {
+    allDirs = ['N', 'E', 'S', 'W'];
+  } else if (belt.shape === 'tee') {
     allDirs = [getBeltInDir(belt), getBeltOutDir1(belt), getBeltOutDir2(belt)];
   } else {
     allDirs = [getBeltInDir(belt), getBeltOutDir(belt)];
@@ -1982,6 +2226,40 @@ function renderHand(state) {
 }
 
 /**
+ * レリックパネル更新
+ * @param {Object} state
+ */
+function renderRelics(state) {
+  const listEl = document.getElementById('relic-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  if (!state.relics || state.relics.length === 0) {
+    const noneEl = document.createElement('span');
+    noneEl.className = 'relic-none';
+    noneEl.textContent = 'なし';
+    listEl.appendChild(noneEl);
+    return;
+  }
+
+  for (const relicId of state.relics) {
+    const relic = RELICS[relicId];
+    if (!relic) continue;
+
+    const itemEl = document.createElement('div');
+    itemEl.className = 'relic-item';
+    itemEl.textContent = `${relic.icon} ${relic.name}`;
+
+    const tooltipEl = document.createElement('div');
+    tooltipEl.className = 'relic-tooltip';
+    tooltipEl.textContent = relic.description;
+    itemEl.appendChild(tooltipEl);
+
+    listEl.appendChild(itemEl);
+  }
+}
+
+/**
  * 全体を再描画する
  * @param {Object} state
  */
@@ -1991,6 +2269,7 @@ function render(state) {
   renderInventory(state);
   renderMachinePanel(state);
   renderHand(state);
+  renderRelics(state);
 }
 
 /* =====================================================
@@ -2061,11 +2340,79 @@ function hideOverlay() {
 }
 
 /**
+ * ショップの商品カードを生成・描画する
+ * @param {Object} state
+ */
+function renderShopItems(state) {
+  const shopItemsEl = document.getElementById('shop-items');
+  shopItemsEl.innerHTML = '';
+
+  for (const relicId of Object.keys(RELICS)) {
+    const relic = RELICS[relicId];
+    const isOwned = state.relics && state.relics.includes(relicId);
+    const canAfford = state.shopCurrency >= relic.cost;
+
+    const cardEl = document.createElement('div');
+    cardEl.className = 'shop-card' + (isOwned ? ' owned' : '');
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'shop-card-name';
+    nameEl.textContent = `${relic.icon} ${relic.name}`;
+
+    const descEl = document.createElement('div');
+    descEl.className = 'shop-card-desc';
+    descEl.textContent = relic.description;
+
+    const costEl = document.createElement('div');
+    costEl.className = 'shop-card-cost';
+    costEl.textContent = isOwned ? '——' : `💰 ${relic.cost} コイン`;
+
+    const btnEl = document.createElement('button');
+    btnEl.className = 'shop-card-buy-btn buyable';
+
+    if (isOwned) {
+      btnEl.textContent = '保有済み';
+      btnEl.disabled = true;
+    } else if (!canAfford) {
+      btnEl.textContent = 'コイン不足';
+      btnEl.disabled = true;
+    } else {
+      btnEl.textContent = '購入';
+      btnEl.disabled = false;
+    }
+
+    btnEl.addEventListener('click', () => {
+      const s = window.__gameState;
+      if (s.relics.includes(relicId)) return;
+      if (s.shopCurrency < relic.cost) return;
+
+      s.shopCurrency -= relic.cost;
+      s.relics.push(relicId);
+      console.log(`[Shop] レリック購入: ${relic.name} (コスト:${relic.cost}) 残コイン:${s.shopCurrency}`);
+
+      // コイン表示更新
+      document.getElementById('shop-coin-count').textContent = s.shopCurrency;
+      // カード再描画
+      renderShopItems(s);
+      // サイドパネルのレリック欄更新（ショップ中でも反映）
+      renderRelics(s);
+    });
+
+    cardEl.appendChild(nameEl);
+    cardEl.appendChild(descEl);
+    cardEl.appendChild(costEl);
+    cardEl.appendChild(btnEl);
+    shopItemsEl.appendChild(cardEl);
+  }
+}
+
+/**
  * ショップオーバーレイを表示する
  * @param {Object} state
  */
 function showShop(state) {
   document.getElementById('shop-coin-count').textContent = state.shopCurrency;
+  renderShopItems(state);
   const shopEl = document.getElementById('shop-overlay');
   shopEl.classList.add('active');
   console.log(`[Shop] ショップ表示 所持コイン=${state.shopCurrency}`);
@@ -2258,7 +2605,10 @@ function bindEvents() {
       const goalAmount    = state.goal.amount;
 
       if (currentAmount >= goalAmount) {
-        // クリア判定
+        // クリア判定 — 目標数分の在庫を徴収してから遷移
+        state.inventory[state.goal.item] -= goalAmount;
+        console.log(`[Stage] 在庫徴収: ${state.goal.item} -${goalAmount} (残: ${state.inventory[state.goal.item]})`);
+
         const isLastStage = (state.currentStage >= PARAMS.STAGES.length - 1);
         if (isLastStage) {
           state.phase = 'game_clear';

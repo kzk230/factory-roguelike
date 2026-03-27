@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
+  <met  a charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>工業自動化ローグライク — プロトタイプ</title>
   <style>
@@ -81,35 +81,58 @@
       margin-bottom: 6px;
     }
 
-    /* CSS Grid — 4列 × 5行（spec §2 PARAMS: GRID_COLS=4, GRID_ROWS=5） */
+    /* CSS Grid — 10列 × 10行（裏グリッド全体を表示。有効セルのみ操作可） */
     #grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      grid-template-rows: repeat(5, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(10, 1fr);
+      grid-template-rows: repeat(10, 1fr);
+      gap: 3px;
       width: 100%;
-      max-width: 320px;
-      aspect-ratio: 4 / 5;
+      max-width: 520px;
+      aspect-ratio: 1 / 1;
     }
 
     /* グリッドセル（spec §4 グリッドセルの表示） */
     .grid-cell {
       background: #2a2a4a;
       border: 2px solid #3a3a5a;
-      border-radius: 6px;
+      border-radius: 4px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 22px;
+      font-size: 14px;
       cursor: pointer;
       position: relative;
       transition: background 0.15s, border-color 0.15s;
-      min-height: 52px;
+      min-height: 0;
+      aspect-ratio: 1 / 1;
     }
 
     .grid-cell:hover {
       background: #3a3a5a;
       border-color: #5a5aaa;
+    }
+
+    /* 無効セル（グリッド拡張前の未開放エリア） */
+    .grid-cell.disabled {
+      background: #111122;
+      border-color: #1e1e30;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    /* グリッド拡張モード中：有効マスに隣接する無効マス（クリック可能） */
+    .grid-cell.expansion-candidate {
+      background: #0d2a0d;
+      border: 2px solid #44aa44;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: inset 0 0 0 1px #44dd44;
+    }
+
+    .grid-cell.expansion-candidate:hover {
+      background: #1a3a1a;
+      border-color: #66ff66;
     }
 
     /* 機械セル — 採掘機は初期から配置（spec §1-3） */
@@ -142,12 +165,12 @@
     /* エンハンスバッジ（spec §4 ベルトセルの表示） */
     .enhance-badge {
       position: absolute;
-      top: 2px;
-      right: 2px;
-      font-size: 9px;
+      top: 1px;
+      right: 1px;
+      font-size: 7px;
       font-weight: bold;
-      padding: 1px 3px;
-      border-radius: 3px;
+      padding: 1px 2px;
+      border-radius: 2px;
       line-height: 1;
     }
     .enhance-badge.plus1 {
@@ -169,7 +192,7 @@
     /* 全ベルト共通: 入出力兼用（シアン #00d4ff）で表示。自動判定方式のため入力/出力の区別なし */
     .dir-key {
       position: absolute;
-      font-size: 9px;
+      font-size: 7px;
       line-height: 1;
       pointer-events: none;
       font-style: normal;
@@ -455,12 +478,239 @@
         font-size: 20px;
       }
     }
+  /* ===== オーバーレイ（ステージクリア / ゲームクリア / ゲームオーバー） ===== */
+  #overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.78);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  #overlay.active {
+    display: flex;
+  }
+
+  #overlay-title {
+    font-size: 36px;
+    font-weight: bold;
+    color: #ffffff;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.8);
+    letter-spacing: 0.06em;
+    text-align: center;
+  }
+
+  #overlay-sub {
+    font-size: 15px;
+    color: #cccccc;
+    text-align: center;
+    line-height: 1.7;
+  }
+
+  .overlay-btn {
+    background: #0f3460;
+    border: 2px solid #4a8adf;
+    border-radius: 8px;
+    color: #7ab8f5;
+    font-size: 16px;
+    font-weight: bold;
+    padding: 10px 36px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    letter-spacing: 0.05em;
+  }
+
+  .overlay-btn:hover {
+    background: #1a4a8a;
+    border-color: #7ab8df;
+  }
+
+  /* ステージクリア: 緑がかった色調 */
+  #overlay.phase-stage-clear #overlay-title { color: #66ffaa; }
+  /* ゲームクリア: 金色 */
+  #overlay.phase-game-clear  #overlay-title { color: #f0d060; }
+  /* ゲームオーバー: 赤 */
+  #overlay.phase-failed      #overlay-title { color: #ff6666; }
+
+  /* ===== ショップオーバーレイ ===== */
+  #shop-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 0, 30, 0.92);
+    z-index: 110;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 20px;
+    padding: 20px;
+  }
+
+  #shop-overlay.active {
+    display: flex;
+  }
+
+  /* ショップヘッダー */
+  #shop-header {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  #shop-title {
+    font-size: 32px;
+    font-weight: bold;
+    color: #cc99ff;
+    text-shadow: 0 0 16px rgba(180, 100, 255, 0.7);
+    letter-spacing: 0.08em;
+  }
+
+  #shop-currency-display {
+    background: #2a1a4a;
+    border: 1px solid #7a4aaf;
+    border-radius: 20px;
+    padding: 6px 16px;
+    font-size: 18px;
+    font-weight: bold;
+    color: #ffcc44;
+  }
+
+  /* 商品エリア */
+  #shop-items {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    max-width: 600px;
+    width: 100%;
+  }
+
+  /* 商品カード */
+  .shop-card {
+    background: #1a0a2e;
+    border: 1px solid #5a3a7a;
+    border-radius: 10px;
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    min-height: 140px;
+  }
+
+  .shop-card-name {
+    font-size: 14px;
+    color: #aa88cc;
+    font-weight: bold;
+    text-align: center;
+  }
+
+  .shop-card-icon {
+    font-size: 28px;
+    line-height: 1;
+    color: #554466;
+  }
+
+  .shop-card-cost {
+    font-size: 13px;
+    color: #776688;
+    text-align: center;
+  }
+
+  .shop-card-buy-btn {
+    background: #2a1a3a;
+    border: 1px solid #5a3a7a;
+    border-radius: 6px;
+    color: #775588;
+    font-size: 12px;
+    padding: 5px 14px;
+    cursor: not-allowed;
+    margin-top: auto;
+  }
+
+  /* 出発ボタン */
+  #shop-depart-btn {
+    background: #1a5a1a;
+    border: 2px solid #44aa44;
+    border-radius: 8px;
+    color: #88ff88;
+    font-size: 18px;
+    font-weight: bold;
+    padding: 12px 48px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    letter-spacing: 0.06em;
+    margin-top: 4px;
+  }
+
+  #shop-depart-btn:hover {
+    background: #2a7a2a;
+    border-color: #66dd66;
+  }
+
+  /* レスポンシブ対応: 商品4列 → 2列 */
+  @media (max-width: 480px) {
+    #shop-items {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
   </style>
 </head>
 <body>
 
+<!-- ===== オーバーレイ（ステージクリア / ゲームクリア / ゲームオーバー） ===== -->
+<div id="overlay">
+  <div id="overlay-title">ステージクリア！</div>
+  <div id="overlay-sub"></div>
+  <button class="overlay-btn" id="overlay-primary-btn">次のステージへ</button>
+  <button class="overlay-btn" id="overlay-retry-btn" style="display:none;">最初からやり直す</button>
+</div>
+
+<!-- ===== ショップオーバーレイ ===== -->
+<div id="shop-overlay">
+  <div id="shop-header">
+    <div id="shop-title">ショップ</div>
+    <div id="shop-currency-display">コイン: <span id="shop-coin-count">0</span></div>
+  </div>
+  <div id="shop-items">
+    <div class="shop-card">
+      <div class="shop-card-name">???</div>
+      <div class="shop-card-icon">?</div>
+      <div class="shop-card-cost">Coming Soon</div>
+      <button class="shop-card-buy-btn" disabled>購入</button>
+    </div>
+    <div class="shop-card">
+      <div class="shop-card-name">???</div>
+      <div class="shop-card-icon">?</div>
+      <div class="shop-card-cost">Coming Soon</div>
+      <button class="shop-card-buy-btn" disabled>購入</button>
+    </div>
+    <div class="shop-card">
+      <div class="shop-card-name">???</div>
+      <div class="shop-card-icon">?</div>
+      <div class="shop-card-cost">Coming Soon</div>
+      <button class="shop-card-buy-btn" disabled>購入</button>
+    </div>
+    <div class="shop-card">
+      <div class="shop-card-name">???</div>
+      <div class="shop-card-icon">?</div>
+      <div class="shop-card-cost">Coming Soon</div>
+      <button class="shop-card-buy-btn" disabled>購入</button>
+    </div>
+  </div>
+  <button id="shop-depart-btn">出発</button>
+</div>
+
 <!-- ===== ヘッダー（spec §4: ヘッダー：目標 / 現在量 / 残りターン） ===== -->
 <header id="header">
+  <div class="header-item" id="header-stage">
+    <span class="header-label">ステージ</span>
+    <span class="header-value" id="stage-display">1/3</span>
+  </div>
   <div class="header-item" id="header-goal">
     <span class="header-label">目標</span>
     <span class="header-value" id="goal-display">鉄板 200個</span>
@@ -480,7 +730,7 @@
 
   <!-- グリッドエリア（spec §1-1: GRID_COLS=4, GRID_ROWS=5） -->
   <section id="grid-area">
-    <div id="grid-label">フィールド（4×5）</div>
+    <div id="grid-label">フィールド（10×10 / 有効: <span id="grid-enabled-count">20</span>マス）</div>
     <div id="grid"></div>
   </section>
 
@@ -522,6 +772,10 @@
         ⛏ 採掘機（2台目〜）
         <span class="cost">鉄鉱石 ×2</span>
       </button>
+      <button class="machine-buy-btn" id="buy-grid-expansion">
+        ⊞ グリッド拡張
+        <span class="cost" id="grid-expansion-cost-label">鉄鉱石 ×5</span>
+      </button>
       <div id="machine-pending-label" style="display:none; font-size:10px; color:#aaddaa; margin-top:4px; text-align:center;"></div>
     </div>
 
@@ -542,25 +796,47 @@
 <script>
 /**
  * @file prototype.html (inline script)
- * @version 0.4.5 — 直線・カーブをT字と同じ2ポート自動判定方式に変更
+ * @version 0.6.0 — グリッド購入機能実装
  * @description 工業自動化ローグライク Webプロトタイプ
  *              作業1: 仮置きベルトをクリックで90度回転。右クリック/ダブルクリックで手札に戻す。
  *              Step 3: 炉・組立機・2台目採掘機の購入と設置。レシピ処理は既存のrunProductionで対応。
  *              方向UI: 全ベルト共通で入出力兼用（シアン）表示。T字と同じ自動判定方式に統一。
+ *              v0.5.0: ステージ制（3ステージ）・ゲームオーバー・ゲームクリア実装。
+ *                      クロージャ問題対処：イベントハンドラはwindow.__gameStateを参照。
+ *              v0.6.0: グリッド購入機能。裏10×10、初期4×5有効。鉄鉱石で1マスずつ購入拡張。
  */
 
 /* =====================================================
  * § 2. チューニング用パラメータ一覧（spec §2）
  * ===================================================== */
 const PARAMS = {
-  // === グリッド ===
-  GRID_COLS: 4,
-  GRID_ROWS: 5,
+  // === グリッド（裏は10×10固定。初期有効範囲は4列×5行=20マス）===
+  GRID_COLS: 10,   // 裏グリッド列数
+  GRID_ROWS: 10,   // 裏グリッド行数
+  INITIAL_ENABLED_COLS: 4,   // 初期有効列数
+  INITIAL_ENABLED_ROWS: 5,   // 初期有効行数
 
-  // === 勝敗条件 ===
+  // === グリッド拡張コスト（購入回数ごと）===
+  GRID_EXPANSION_COSTS: [
+    { iron_ore: 5 },
+    { iron_ore: 10 },
+    { iron_ore: 20 },
+    { iron_ore: 40 },
+    { iron_ore: 50 },
+  ],
+  GRID_EXPANSION_MAX: 5,   // 上限購入回数
+
+  // === ステージ定義（goalAmountは規定T終了時点の在庫で判定）===
+  STAGES: [
+    { stage: 1, goalItem: 'iron_plate', goalAmount: 125, maxTurns: 8 },
+    { stage: 2, goalItem: 'iron_plate', goalAmount: 200, maxTurns: 8 },
+    { stage: 3, goalItem: 'iron_plate', goalAmount: 250, maxTurns: 8 },
+  ],
+
+  // === 勝敗条件（後方互換のために残す。実際はSTAGES[0]の値を使用）===
   GOAL_ITEM: 'iron_plate',
-  GOAL_AMOUNT: 200,     // 達成すべき在庫量（規定T終了時点の現在在庫で判定）
-  MAX_TURNS: 10,        // 制限ターン数
+  GOAL_AMOUNT: 125,     // STAGES[0].goalAmount と合わせる
+  MAX_TURNS: 8,         // 制限ターン数
 
   // === 手札 ===
   HAND_SIZE: 5,         // 毎ターンドロー枚数
@@ -672,8 +948,11 @@ const BELT_SHAPE_LABELS = {
  * § 1-1. グリッド生成（spec §1-1）
  * ===================================================== */
 
-/** セル1つを生成する */
-function createCell() {
+/**
+ * セル1つを生成する
+ * @param {boolean} [enabled=true]
+ */
+function createCell(enabled = true) {
   return {
     type: 'empty',   // 'empty' | 'belt' | 'machine'
     belt: null,      // BeltCard | null
@@ -682,13 +961,21 @@ function createCell() {
     // tentative: true = そのターン中に仮置きされたベルト（手札に戻せる）
     // tentative: false = 確定済みベルト（動かせない）
     tentative: false,
+    // グリッド拡張: enabled=false のセルにはベルトも機械も配置不可
+    enabled,
   };
 }
 
-/** グリッド全体（GRID_ROWS × GRID_COLS の2次元配列）を生成する */
+/**
+ * グリッド全体（GRID_ROWS × GRID_COLS の10×10）を生成する
+ * 初期有効範囲: row 0〜(INITIAL_ENABLED_ROWS-1), col 0〜(INITIAL_ENABLED_COLS-1)
+ */
 function createGrid() {
-  return Array.from({ length: PARAMS.GRID_ROWS }, () =>
-    Array.from({ length: PARAMS.GRID_COLS }, createCell)
+  return Array.from({ length: PARAMS.GRID_ROWS }, (_, row) =>
+    Array.from({ length: PARAMS.GRID_COLS }, (_, col) => {
+      const enabled = row < PARAMS.INITIAL_ENABLED_ROWS && col < PARAMS.INITIAL_ENABLED_COLS;
+      return createCell(enabled);
+    })
   );
 }
 
@@ -710,8 +997,11 @@ function createMachineInstance(type, row, col) {
  * § 1-5. GameState 初期化（spec §1-5）
  * ===================================================== */
 
-/** GameState を初期化して返す */
-function createGameState() {
+/**
+ * GameState を初期化して返す
+ * @param {number} [stageIndex=0] - 開始ステージ（0-indexed）
+ */
+function createGameState(stageIndex = 0) {
   const grid = createGrid();
 
   // 採掘機を MINER_POSITION に初期配置（spec §1-3: 1台目は固定）
@@ -719,6 +1009,8 @@ function createGameState() {
   const miner = createMachineInstance('miner', mr, mc);
   grid[mr][mc].type = 'machine';
   grid[mr][mc].machine = miner;
+
+  const stageDef = PARAMS.STAGES[stageIndex];
 
   const state = {
     grid,
@@ -732,12 +1024,12 @@ function createGameState() {
 
     // ターン
     currentTurn: 1,
-    maxTurns: PARAMS.MAX_TURNS,
+    maxTurns: stageDef.maxTurns,
 
     // 目標
     goal: {
-      item:   PARAMS.GOAL_ITEM,
-      amount: PARAMS.GOAL_AMOUNT,
+      item:   stageDef.goalItem,
+      amount: stageDef.goalAmount,
     },
 
     // デッキ・手札・捨て札（spec §7）
@@ -746,7 +1038,14 @@ function createGameState() {
     discardPile: [],
 
     // ゲームフェーズ
-    phase: 'playing',  // 'playing' | 'cleared' | 'failed'
+    // 'playing' | 'stage_clear' | 'shopping' | 'game_clear' | 'failed'
+    phase: 'playing',
+
+    // ショップ通貨（仮）
+    shopCurrency: 0,
+
+    // ステージ（0-indexed）
+    currentStage: stageIndex,
 
     // 選択中の手札カード（Step 1で使用）
     selectedCard: null,
@@ -757,6 +1056,12 @@ function createGameState() {
     // Step 3: 設置待ち機械タイプ（購入ボタンクリック後、グリッドセルをクリックするまでの状態）
     // null | 'furnace' | 'assembler' | 'miner'
     pendingMachine: null,
+
+    // グリッド拡張購入回数
+    gridExpansionCount: 0,
+
+    // グリッド拡張配置モード中フラグ
+    pendingGridExpansion: false,
   };
 
   // デッキ初期化（spec §7 デッキ構成17枚）
@@ -1026,6 +1331,12 @@ function traceFrom(grid, row, col, dir, visited, startMachine, belts) {
   }
 
   const nextCell = grid[nextRow][nextCol];
+
+  // 無効セル（enabled=false）は壁として扱う。インベントリルートにもならない
+  if (!nextCell.enabled) {
+    console.log(`[DEBUG] traceFrom: 無効セル(${nextRow},${nextCol}) → ブロック`);
+    return [];
+  }
   console.log(`[DEBUG] traceFrom: nextCell.type=${nextCell.type}${nextCell.type === 'belt' ? ` shape=${nextCell.belt.shape} rot=${nextCell.belt.rotation}` : ''}${nextCell.type === 'machine' ? ` machineType=${nextCell.machine.type}` : ''}`);
 
   // 次のセルが機械 → 経路完成（アイテム互換性チェック込み）
@@ -1409,10 +1720,13 @@ function appendBeltArrows(belt, containerEl) {
  * ===================================================== */
 
 /**
- * ヘッダー更新（目標 / 現在量 / 残りターン）（spec §4）
+ * ヘッダー更新（ステージ / 目標 / 現在量 / 残りターン）（spec §4）
  * @param {Object} state
  */
 function renderHeader(state) {
+  const totalStages = PARAMS.STAGES.length;
+  document.getElementById('stage-display').textContent =
+    `${state.currentStage + 1}/${totalStages}`;
   const goalItem = Items[state.goal.item];
   document.getElementById('goal-display').textContent =
     `${goalItem.icon} ${goalItem.label} ${state.goal.amount}個`;
@@ -1423,6 +1737,30 @@ function renderHeader(state) {
 }
 
 /**
+ * グリッド拡張モード中に選択可能な無効セル（有効マスに隣接する無効マス）のSetを返す
+ * @param {Array[][]} grid
+ * @returns {Set<string>} "row,col" 形式
+ */
+function getExpansionCandidates(grid) {
+  const candidates = new Set();
+  for (let row = 0; row < PARAMS.GRID_ROWS; row++) {
+    for (let col = 0; col < PARAMS.GRID_COLS; col++) {
+      if (!grid[row][col].enabled) continue;
+      // 有効マスの上下左右を調べる
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = row + dr;
+        const nc = col + dc;
+        if (nr < 0 || nr >= PARAMS.GRID_ROWS || nc < 0 || nc >= PARAMS.GRID_COLS) continue;
+        if (!grid[nr][nc].enabled) {
+          candidates.add(`${nr},${nc}`);
+        }
+      }
+    }
+  }
+  return candidates;
+}
+
+/**
  * グリッド描画（spec §1-1, §4 グリッドセルの表示）
  * @param {Object} state
  */
@@ -1430,12 +1768,41 @@ function renderGrid(state) {
   const gridEl = document.getElementById('grid');
   gridEl.innerHTML = '';
 
+  // グリッド拡張モード中の候補セット
+  const expansionCandidates = state.pendingGridExpansion
+    ? getExpansionCandidates(state.grid)
+    : new Set();
+
+  // 有効マス数の更新
+  let enabledCount = 0;
+  for (let row = 0; row < PARAMS.GRID_ROWS; row++) {
+    for (let col = 0; col < PARAMS.GRID_COLS; col++) {
+      if (state.grid[row][col].enabled) enabledCount++;
+    }
+  }
+  const countEl = document.getElementById('grid-enabled-count');
+  if (countEl) countEl.textContent = enabledCount;
+
   for (let row = 0; row < PARAMS.GRID_ROWS; row++) {
     for (let col = 0; col < PARAMS.GRID_COLS; col++) {
       const cell = state.grid[row][col];
       const cellEl = document.createElement('div');
       cellEl.dataset.row = row;
       cellEl.dataset.col = col;
+
+      // 無効セル
+      if (!cell.enabled) {
+        const key = `${row},${col}`;
+        if (expansionCandidates.has(key)) {
+          cellEl.className = 'grid-cell expansion-candidate';
+          cellEl.title = 'クリックでグリッドを拡張';
+        } else {
+          cellEl.className = 'grid-cell disabled';
+          cellEl.title = '';
+        }
+        gridEl.appendChild(cellEl);
+        continue;
+      }
 
       if (cell.type === 'machine') {
         // 機械セル（spec §4: 機械アイコン ⛏採掘機、🔥炉、⚙組立機）
@@ -1473,7 +1840,7 @@ function renderGrid(state) {
         }
 
       } else {
-        // 空セル
+        // 空セル（有効）
         cellEl.className = 'grid-cell';
         cellEl.textContent = '';
       }
@@ -1525,12 +1892,34 @@ function renderMachinePanel(state) {
     btnMiner.classList.toggle('pending', pendingMachine === 'miner');
   }
 
+  // グリッド拡張ボタン
+  const btnGridExpansion = document.getElementById('buy-grid-expansion');
+  const costLabel = document.getElementById('grid-expansion-cost-label');
+  if (btnGridExpansion) {
+    const count = state.gridExpansionCount;
+    const maxReached = count >= PARAMS.GRID_EXPANSION_MAX;
+    if (maxReached) {
+      btnGridExpansion.disabled = true;
+      if (costLabel) costLabel.textContent = '上限達成';
+    } else {
+      const cost = PARAMS.GRID_EXPANSION_COSTS[count];
+      const costIron = cost.iron_ore;
+      const canAfford = inventory.iron_ore >= costIron;
+      btnGridExpansion.disabled = !canAfford;
+      if (costLabel) costLabel.textContent = `鉄鉱石 ×${costIron}`;
+      btnGridExpansion.classList.toggle('pending', state.pendingGridExpansion);
+    }
+  }
+
   // 設置待ちラベル
   const pendingLabel = document.getElementById('machine-pending-label');
   if (pendingLabel) {
     if (pendingMachine) {
       const mt = MachineTypes[pendingMachine];
       pendingLabel.textContent = `${mt.icon} ${mt.label} — 配置先を選択`;
+      pendingLabel.style.display = 'block';
+    } else if (state.pendingGridExpansion) {
+      pendingLabel.textContent = `⊞ グリッド拡張 — 緑枠のマスをクリック`;
       pendingLabel.style.display = 'block';
     } else {
       pendingLabel.style.display = 'none';
@@ -1605,25 +1994,176 @@ function render(state) {
 }
 
 /* =====================================================
+ * オーバーレイ制御
+ * ===================================================== */
+
+/**
+ * オーバーレイを表示する
+ * @param {'stage_clear'|'game_clear'|'failed'} phase
+ * @param {Object} state
+ */
+function showOverlay(phase, state) {
+  const overlayEl = document.getElementById('overlay');
+  const titleEl   = document.getElementById('overlay-title');
+  const subEl     = document.getElementById('overlay-sub');
+  const primaryBtn = document.getElementById('overlay-primary-btn');
+  const retryBtn   = document.getElementById('overlay-retry-btn');
+
+  // クラスリセット
+  overlayEl.className = '';
+  overlayEl.classList.add('active');
+
+  if (phase === 'stage_clear') {
+    const nextStage = state.currentStage + 2; // 1-indexed 次ステージ番号
+    overlayEl.classList.add('phase-stage-clear');
+    titleEl.textContent = 'ステージクリア！';
+    const goalItem = Items[state.goal.item];
+    subEl.textContent =
+      `${goalItem.icon} ${goalItem.label} ${state.inventory[state.goal.item]}個 達成\n` +
+      `次のステージ ${nextStage}/${PARAMS.STAGES.length} へ\n` +
+      `コイン +3`;
+    primaryBtn.textContent = 'ショップへ';
+    primaryBtn.style.display = '';
+    retryBtn.style.display = 'none';
+
+  } else if (phase === 'game_clear') {
+    overlayEl.classList.add('phase-game-clear');
+    titleEl.textContent = 'ゲームクリア！';
+    const goalItem = Items[state.goal.item];
+    subEl.textContent =
+      `全 ${PARAMS.STAGES.length} ステージをクリアした！\n` +
+      `最終ステージ: ${goalItem.icon} ${goalItem.label} ${state.inventory[state.goal.item]}個 達成`;
+    primaryBtn.textContent = 'もう一度遊ぶ';
+    primaryBtn.style.display = '';
+    retryBtn.style.display = 'none';
+
+  } else if (phase === 'failed') {
+    overlayEl.classList.add('phase-failed');
+    titleEl.textContent = 'ゲームオーバー';
+    const goalItem = Items[state.goal.item];
+    subEl.textContent =
+      `目標: ${goalItem.icon} ${goalItem.label} ${state.goal.amount}個\n` +
+      `最終在庫: ${state.inventory.iron_ore}個 / ${state.inventory.iron_ingot}個 / ${state.inventory.iron_plate}個\n` +
+      `（鉄鉱石 / 鉄インゴット / 鉄板）`;
+    primaryBtn.style.display = 'none';
+    retryBtn.textContent = 'リトライ（ステージ1から）';
+    retryBtn.style.display = '';
+  }
+
+  // 改行を表示するためwhite-spaceを設定
+  subEl.style.whiteSpace = 'pre-line';
+}
+
+/** オーバーレイを非表示にする */
+function hideOverlay() {
+  const overlayEl = document.getElementById('overlay');
+  overlayEl.classList.remove('active');
+}
+
+/**
+ * ショップオーバーレイを表示する
+ * @param {Object} state
+ */
+function showShop(state) {
+  document.getElementById('shop-coin-count').textContent = state.shopCurrency;
+  const shopEl = document.getElementById('shop-overlay');
+  shopEl.classList.add('active');
+  console.log(`[Shop] ショップ表示 所持コイン=${state.shopCurrency}`);
+}
+
+/** ショップオーバーレイを非表示にする */
+function hideShop() {
+  document.getElementById('shop-overlay').classList.remove('active');
+}
+
+/* =====================================================
+ * ステージ遷移
+ * ===================================================== */
+
+/**
+ * ステージクリア後の遷移処理
+ * - ベルトは全リセット（全ベルトセルをemptyに戻す）
+ * - 機械は残存
+ * - デッキ再シャッフル（捨て札＋手札＋デッキをまとめてシャッフル）
+ * - ターンカウンターリセット（T1から再開）
+ * - 目標・maxTurnsを次ステージの定義で更新
+ * @param {Object} state - 現在の（クリアした）state
+ * @returns {Object} 更新されたstate（同一オブジェクト）
+ */
+function advanceToNextStage(state) {
+  const nextStageIndex = state.currentStage + 1;
+  const stageDef = PARAMS.STAGES[nextStageIndex];
+
+  // ベルトを全リセット
+  for (let row = 0; row < PARAMS.GRID_ROWS; row++) {
+    for (let col = 0; col < PARAMS.GRID_COLS; col++) {
+      const cell = state.grid[row][col];
+      if (cell.type === 'belt') {
+        cell.type = 'empty';
+        cell.belt = null;
+        cell.tentative = false;
+      }
+    }
+  }
+
+  // デッキ再シャッフル（捨て札 + 手札 + デッキを全てまとめる）
+  const allCards = [...state.discardPile, ...state.hand, ...state.deck];
+  // rotationをリセットせずそのまま再シャッフル（カードはそのまま引き継ぎ）
+  state.deck = shuffle(allCards);
+  state.hand = [];
+  state.discardPile = [];
+
+  // ターンカウンターリセット
+  state.currentTurn = 1;
+  state.maxTurns = stageDef.maxTurns;
+
+  // 目標更新
+  state.goal = {
+    item:   stageDef.goalItem,
+    amount: stageDef.goalAmount,
+  };
+
+  // ステージ更新
+  state.currentStage = nextStageIndex;
+
+  // フェーズをplayingに戻す
+  state.phase = 'playing';
+
+  // ルートハイライトリセット
+  state.activeRouteCells = new Set();
+
+  // 選択状態リセット
+  state.selectedCard = null;
+  state.pendingMachine = null;
+  state.pendingGridExpansion = false;
+
+  // 手札ドロー
+  drawHand(state);
+
+  console.log(`[Stage] ステージ${nextStageIndex + 1}に遷移。目標: ${stageDef.goalAmount}個, maxTurns: ${stageDef.maxTurns}`);
+
+  return state;
+}
+
+/* =====================================================
  * イベントバインド
  * ===================================================== */
 
 /**
- * イベントリスナーを設定する
- * @param {Object} state
+ * イベントリスナーを設定する（初回1回のみ呼び出す）
+ *
+ * クロージャ問題対処：
+ * 全ハンドラは window.__gameState を参照する。
+ * stateオブジェクトを差し替えた場合でも window.__gameState を更新すれば
+ * 全ハンドラが正しい state を参照できる。
  */
-function bindEvents(state) {
+function bindEvents() {
 
-  // ===== 機械購入ボタン（Step 3: 購入クリック → 設置待ち状態に移行）=====
-  /**
-   * 機械購入ボタンの共通ハンドラ
-   * @param {string} machineType - 'furnace' | 'assembler' | 'miner'
-   * @param {Object} cost - { itemKey: amount }
-   */
+  // ===== 機械購入ボタンの共通ハンドラ =====
   function handleMachineBuy(machineType, cost) {
+    const state = window.__gameState;
     if (state.phase !== 'playing') return;
 
-    // 在庫チェック
     for (const [item, amount] of Object.entries(cost)) {
       if (state.inventory[item] < amount) {
         console.log(`[Step 3] 在庫不足: ${item} 必要=${amount} 現在=${state.inventory[item]}`);
@@ -1631,7 +2171,6 @@ function bindEvents(state) {
       }
     }
 
-    // 同じボタンを再クリックでキャンセル
     if (state.pendingMachine === machineType) {
       state.pendingMachine = null;
       console.log(`[Step 3] 設置待ちキャンセル: ${machineType}`);
@@ -1655,8 +2194,35 @@ function bindEvents(state) {
     handleMachineBuy('miner', PARAMS.MINER_EXTRA_COST);
   });
 
-  // ===== ターン終了ボタン（Step 2実装）=====
+  // ===== グリッド拡張ボタン =====
+  document.getElementById('buy-grid-expansion').addEventListener('click', () => {
+    const state = window.__gameState;
+    if (state.phase !== 'playing') return;
+
+    const count = state.gridExpansionCount;
+    if (count >= PARAMS.GRID_EXPANSION_MAX) return;
+
+    const cost = PARAMS.GRID_EXPANSION_COSTS[count];
+    if (state.inventory.iron_ore < cost.iron_ore) return;
+
+    // トグル（再クリックでキャンセル）
+    if (state.pendingGridExpansion) {
+      state.pendingGridExpansion = false;
+      console.log('[GridExpansion] 拡張モードキャンセル');
+    } else {
+      // 機械設置待ちをキャンセルしてグリッド拡張モードへ
+      state.pendingMachine = null;
+      state.pendingGridExpansion = true;
+      console.log(`[GridExpansion] 拡張モード開始 (${count + 1}回目, コスト: 鉄鉱石×${cost.iron_ore})`);
+    }
+
+    renderMachinePanel(state);
+    renderGrid(state);
+  });
+
+  // ===== ターン終了ボタン =====
   document.getElementById('end-turn-btn').addEventListener('click', () => {
+    const state = window.__gameState;
     if (state.phase !== 'playing') return;
 
     console.log(`[Step 2] ターン終了 T=${state.currentTurn}`);
@@ -1680,16 +2246,45 @@ function bindEvents(state) {
     // 4. 手札全捨て + 再ドロー
     drawHand(state);
     state.selectedCard = null;
-    state.pendingMachine = null;  // Step 3: 設置待ち状態をリセット
+    state.pendingMachine = null;
+    state.pendingGridExpansion = false;
 
     console.log(`[Step 2] T=${state.currentTurn} 在庫:`, { ...state.inventory });
 
-    // 5. 再描画
+    // 5. 勝敗判定（最終ターン終了後に判定）
+    // currentTurnは「次のターン番号」になっているので maxTurns+1 で最終ターン済みを判定
+    if (state.currentTurn > state.maxTurns) {
+      const currentAmount = state.inventory[state.goal.item];
+      const goalAmount    = state.goal.amount;
+
+      if (currentAmount >= goalAmount) {
+        // クリア判定
+        const isLastStage = (state.currentStage >= PARAMS.STAGES.length - 1);
+        if (isLastStage) {
+          state.phase = 'game_clear';
+          console.log('[Stage] ゲームクリア！');
+        } else {
+          state.phase = 'stage_clear';
+          console.log(`[Stage] ステージ${state.currentStage + 1}クリア！`);
+        }
+        render(state);
+        showOverlay(state.phase, state);
+      } else {
+        state.phase = 'failed';
+        console.log(`[Stage] ゲームオーバー。目標=${goalAmount} 現在=${currentAmount}`);
+        render(state);
+        showOverlay('failed', state);
+      }
+      return;
+    }
+
+    // 6. 再描画
     render(state);
   });
 
-  // ===== 手札カードのクリック（Step 1: 選択 / 選択中を再クリックで回転）=====
+  // ===== 手札カードのクリック =====
   document.getElementById('hand-cards').addEventListener('click', (e) => {
+    const state = window.__gameState;
     const cardEl = e.target.closest('.hand-card');
     if (!cardEl) return;
 
@@ -1698,11 +2293,9 @@ function bindEvents(state) {
     if (!card) return;
 
     if (state.selectedCard && state.selectedCard.id === cardId) {
-      // 選択中カードを再クリック → 90度回転（時計回り）
       card.rotation = (card.rotation + 90) % 360;
       console.log(`[Step 1] 回転: ${card.shape} → ${card.rotation}°`);
     } else {
-      // 別のカードをクリック → 選択
       state.selectedCard = card;
       console.log(`[Step 1] 選択: ${card.shape} id=${card.id}`);
     }
@@ -1712,6 +2305,7 @@ function bindEvents(state) {
 
   // ===== グリッドセルのクリック =====
   document.getElementById('grid').addEventListener('click', (e) => {
+    const state = window.__gameState;
     const cellEl = e.target.closest('.grid-cell');
     if (!cellEl) return;
 
@@ -1719,9 +2313,36 @@ function bindEvents(state) {
     const col = parseInt(cellEl.dataset.col, 10);
     const cell = state.grid[row][col];
 
-    // ===== Step 3: 設置待ち機械がある場合 → 機械を配置 =====
+    // グリッド拡張モード中 → 候補セルをクリックで有効化
+    if (state.pendingGridExpansion) {
+      if (!cell.enabled) {
+        const candidates = getExpansionCandidates(state.grid);
+        if (candidates.has(`${row},${col}`)) {
+          const count = state.gridExpansionCount;
+          const cost = PARAMS.GRID_EXPANSION_COSTS[count];
+          // コスト再確認（念のため）
+          if (state.inventory.iron_ore < cost.iron_ore) {
+            console.log('[GridExpansion] 在庫不足');
+            return;
+          }
+          // コスト支払い
+          state.inventory.iron_ore -= cost.iron_ore;
+          // セルを有効化
+          cell.enabled = true;
+          state.gridExpansionCount += 1;
+          state.pendingGridExpansion = false;
+          console.log(`[GridExpansion] マス(${row},${col})を有効化 (計${state.gridExpansionCount}回購入済み)`);
+          render(state);
+        }
+      }
+      return;
+    }
+
+    // 無効セルへの操作はすべて無視
+    if (!cell.enabled) return;
+
+    // Step 3: 設置待ち機械がある場合 → 機械を配置
     if (state.pendingMachine) {
-      // 空セルのみ配置可能（ベルトセル・機械セルは不可）
       if (cell.type !== 'empty') {
         console.log('[Step 3] 空セル以外には機械を配置できない');
         return;
@@ -1730,7 +2351,6 @@ function bindEvents(state) {
       const machineType = state.pendingMachine;
       const cost = MachineTypes[machineType].cost;
 
-      // 念のため在庫チェック（購入ボタン側でも弾いているが二重チェック）
       for (const [item, amount] of Object.entries(cost)) {
         if (state.inventory[item] < amount) {
           console.log('[Step 3] 在庫不足');
@@ -1738,17 +2358,13 @@ function bindEvents(state) {
         }
       }
 
-      // 在庫消費
       for (const [item, amount] of Object.entries(cost)) {
         state.inventory[item] -= amount;
       }
 
-      // 機械インスタンスを生成して配置
       const machine = createMachineInstance(machineType, row, col);
       cell.type = 'machine';
       cell.machine = machine;
-
-      // 設置待ち解除
       state.pendingMachine = null;
 
       console.log(`[Step 3] 機械配置: ${machineType} @ (${row},${col})`);
@@ -1756,37 +2372,32 @@ function bindEvents(state) {
       return;
     }
 
-    // ===== 作業1: 仮置きベルトをクリック → 90度回転 =====
+    // 作業1: 仮置きベルトをクリック → 90度回転
     if (cell.type === 'belt' && cell.tentative) {
-      // 確定済みは回転不可（仮置きのみ）
       cell.belt.rotation = (cell.belt.rotation + 90) % 360;
       console.log(`[作業1] 仮置きベルト回転 (${row},${col}) → ${cell.belt.rotation}°`);
       render(state);
       return;
     }
 
-    // 選択中カードがなければ何もしない
     if (!state.selectedCard) return;
 
-    // 機械セルは配置不可（spec §4）
     if (cell.type === 'machine') {
       console.log('[Step 1] 機械セルには配置不可');
       return;
     }
 
-    // 確定済みベルトセルは配置不可
     if (cell.type === 'belt' && !cell.tentative) {
       console.log('[Step 1] 確定済みベルトセルには配置不可');
       return;
     }
 
-    // 仮置き済みセルには重ね置き不可（選択中カードあり時）
     if (cell.type === 'belt' && cell.tentative) {
       console.log('[Step 1] 仮置き済みセルには重ね置き不可');
       return;
     }
 
-    // ===== 空セル → カードを仮置き =====
+    // 空セル → カードを仮置き
     const card = state.selectedCard;
     cell.type = 'belt';
     cell.belt = {
@@ -1795,21 +2406,20 @@ function bindEvents(state) {
       rotation: card.rotation,
       enhance:  card.enhance,
     };
-    cell.tentative = true;  // 作業1: 仮置き状態
+    cell.tentative = true;
 
-    // 手札からカードを除去
     state.hand = state.hand.filter(c => c.id !== card.id);
     state.selectedCard = null;
 
     console.log(`[作業1] 仮置き: ${card.shape} rot=${card.rotation}° @ (${row},${col})`);
-
     render(state);
   });
 
-  // ===== グリッドセルの右クリック: 仮置きベルトを手札に戻す（作業1）=====
+  // ===== グリッドセルの右クリック: 仮置きベルトを手札に戻す =====
   document.getElementById('grid').addEventListener('contextmenu', (e) => {
-    e.preventDefault();  // ブラウザのコンテキストメニューを抑制
+    e.preventDefault();
 
+    const state = window.__gameState;
     const cellEl = e.target.closest('.grid-cell');
     if (!cellEl) return;
 
@@ -1818,7 +2428,6 @@ function bindEvents(state) {
     const cell = state.grid[row][col];
 
     if (cell.type === 'belt' && cell.tentative) {
-      // 手札に戻す
       const returnedCard = createBeltCard(cell.belt.shape, cell.belt.enhance);
       returnedCard.rotation = cell.belt.rotation;
       state.hand.push(returnedCard);
@@ -1833,8 +2442,9 @@ function bindEvents(state) {
     }
   });
 
-  // ===== グリッドセルのダブルクリック: 仮置きベルトを手札に戻す（作業1）=====
+  // ===== グリッドセルのダブルクリック: 仮置きベルトを手札に戻す =====
   document.getElementById('grid').addEventListener('dblclick', (e) => {
+    const state = window.__gameState;
     const cellEl = e.target.closest('.grid-cell');
     if (!cellEl) return;
 
@@ -1843,7 +2453,6 @@ function bindEvents(state) {
     const cell = state.grid[row][col];
 
     if (cell.type === 'belt' && cell.tentative) {
-      // 手札に戻す
       const returnedCard = createBeltCard(cell.belt.shape, cell.belt.enhance);
       returnedCard.rotation = cell.belt.rotation;
       state.hand.push(returnedCard);
@@ -1857,21 +2466,64 @@ function bindEvents(state) {
       render(state);
     }
   });
+
+  // ===== オーバーレイ: プライマリボタン（ショップへ / もう一度遊ぶ）=====
+  document.getElementById('overlay-primary-btn').addEventListener('click', () => {
+    const state = window.__gameState;
+
+    if (state.phase === 'stage_clear') {
+      // ステージクリア → コイン付与 → ショップへ
+      state.shopCurrency += 3;
+      state.phase = 'shopping';
+      hideOverlay();
+      showShop(state);
+      console.log(`[Shop] ショップへ遷移 コイン+3 合計=${state.shopCurrency}`);
+
+    } else if (state.phase === 'game_clear') {
+      // ゲームクリア後 → ステージ1からやり直し
+      window.__gameState = createGameState(0);
+      hideOverlay();
+      render(window.__gameState);
+      console.log('[Stage] ゲームクリア後リスタート');
+    }
+  });
+
+  // ===== ショップ: 出発ボタン =====
+  document.getElementById('shop-depart-btn').addEventListener('click', () => {
+    const state = window.__gameState;
+    if (state.phase !== 'shopping') return;
+
+    console.log('[Shop] 出発 → 次ステージへ遷移');
+    advanceToNextStage(state);
+    hideShop();
+    render(state);
+    console.log(`[Stage] ステージ${state.currentStage + 1} 開始`);
+  });
+
+  // ===== オーバーレイ: リトライボタン（ゲームオーバー時）=====
+  document.getElementById('overlay-retry-btn').addEventListener('click', () => {
+    // 全状態をリセットしてステージ1からやり直し
+    window.__gameState = createGameState(0);
+    hideOverlay();
+    render(window.__gameState);
+    console.log('[Stage] リトライ: ステージ1から再開');
+  });
 }
 
 /* =====================================================
  * エントリーポイント
  * ===================================================== */
 
-// GameState 初期化 → 描画 → イベントバインド
-const gameState = createGameState();
-render(gameState);
-bindEvents(gameState);
+// GameState 初期化 → window.__gameState に格納 → 描画 → イベントバインド（1回のみ）
+// イベントハンドラは window.__gameState を参照するため、state差し替え時も正しく動作する
+window.__gameState = createGameState(0);
+render(window.__gameState);
+bindEvents();  // イベントバインドは初回1回のみ。ハンドラ内でwindow.__gameStateを参照
 
-// デバッグ用：コンソールで state を確認できるように
-window.__gameState = gameState;
-console.log('[Init] 初期化完了。デッキ枚数:', gameState.deck.length, '手札枚数:', gameState.hand.length);
+console.log('[Init] 初期化完了。デッキ枚数:', window.__gameState.deck.length, '手札枚数:', window.__gameState.hand.length);
 console.log('[Init] 採掘機配置:', PARAMS.MINER_POSITION);
+console.log('[Init] ステージ数:', PARAMS.STAGES.length, '/ 現在ステージ:', window.__gameState.currentStage + 1);
+console.log('[Init] グリッド: 10×10裏グリッド / 初期有効:', PARAMS.INITIAL_ENABLED_COLS, '×', PARAMS.INITIAL_ENABLED_ROWS);
 console.log('[Init] 操作:');
 console.log('  手札クリック → 選択');
 console.log('  選択中に再クリック → 回転');
@@ -1879,7 +2531,9 @@ console.log('  グリッドクリック → 仮置き（半透明・点線枠）
 console.log('  仮置きセルをクリック → 90度回転');
 console.log('  仮置きセルを右クリック/ダブルクリック → 手札に戻す');
 console.log('  機械購入ボタン → 設置待ち → グリッド空セルをクリックで配置');
+console.log('  グリッド拡張ボタン → 拡張モード → 緑枠マスをクリックで有効化');
 console.log('  ターン終了ボタン → 仮置き確定 → 生産計算 → 在庫加算 → 次ターン');
+console.log('  最終ターン後: 目標達成でステージクリア / 未達でゲームオーバー');
 </script>
 </body>
 </html>
